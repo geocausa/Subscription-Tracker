@@ -14,6 +14,16 @@ Outflow is a private, offline subscription tracker for Android.
 - View renewal history and spending reports
 - Switch between multiple UI languages
 
+## Screenshots
+
+| Home | Settings | Reports |
+| --- | --- | --- |
+| ![Home screen](screenshots/screenshot-1.jpg) | ![Settings screen](screenshots/screenshot-2.jpg) | ![Reports screen](screenshots/screenshot-4.jpg) |
+
+| Currency picker | Active subscriptions |
+| --- | --- |
+| ![Currency picker](screenshots/screenshot-3.jpg) | ![Active subscriptions](screenshots/screenshot-5.jpg) |
+
 ## Build
 
 1. Clone the repository.
