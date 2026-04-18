@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+
+    <!-- Midnight Blue palette -->
+    <color name="of_background">#0A0E1A</color>
+    <color name="of_surface">#141B2E</color>
+    <color name="of_surface_high">#1E2840</color>
+    <color name="of_on_background">#E2E8F8</color>
+    <color name="of_on_surface">#E2E8F8</color>
+    <color name="of_secondary_text">#6B7A9E</color>
+    <color name="of_tertiary_text">#3D4A6B</color>
+    <color name="of_accent">#4F7BE8</color>
+    <color name="of_error">#FF6B6B</color>
+    <color name="of_error_container">#2A1020</color>
+</resources>

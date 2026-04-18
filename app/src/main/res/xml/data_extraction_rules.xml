@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ (API 31+) data extraction rules.
+
+  Two separate surfaces are configured:
+    <cloud-backup> — data copied to Google One / the user's Google account
+    <device-transfer> — data moved during device-to-device setup (new phone)
+
+  Outflow excludes everything from cloud-backup because the whole app
+  pitch is "data stays on this phone". The only way data leaves is via
+  the user's manual CSV export.
+
+  Device-transfer is a gray area: it's a direct phone-to-phone migration,
+  not a network upload, so it arguably preserves the local-only promise.
+  We still exclude it to keep the rule consistent — if a user gets a new
+  phone, they're expected to migrate via CSV export/import, the same
+  deliberate action they already use for backup.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="database" path="outflow.db" />
+        <exclude domain="database" path="outflow.db-journal" />
+        <exclude domain="database" path="outflow.db-shm" />
+        <exclude domain="database" path="outflow.db-wal" />
+        <exclude domain="sharedpref" path="outflow_prefs.xml" />
+        <exclude domain="file" path="crashes" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="database" path="outflow.db" />
+        <exclude domain="database" path="outflow.db-journal" />
+        <exclude domain="database" path="outflow.db-shm" />
+        <exclude domain="database" path="outflow.db-wal" />
+        <exclude domain="sharedpref" path="outflow_prefs.xml" />
+        <exclude domain="file" path="crashes" />
+    </device-transfer>
+</data-extraction-rules>

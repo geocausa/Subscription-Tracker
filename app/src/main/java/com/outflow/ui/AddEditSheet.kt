@@ -1,0 +1,779 @@
+package com.outflow.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.outflow.R
+import com.outflow.data.AppSettings
+import com.outflow.data.BillingPeriod
+import com.outflow.data.Category
+import com.outflow.data.PresetDefinition
+import com.outflow.data.Subscription
+import com.outflow.data.SubscriptionNormalization
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.util.Locale
+
+private val ReminderOptions = listOf(
+    0 to R.string.reminder_none,
+    1440 to R.string.reminder_one_day,
+    10080 to R.string.reminder_seven_days
+)
+
+fun defaultRenewalDate(period: BillingPeriod): String = when (period) {
+    BillingPeriod.MONTHLY -> LocalDate.now().plusMonths(1).toString()
+    BillingPeriod.YEARLY -> LocalDate.now().plusYears(1).toString()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AddEditSheet(
+    existing: Subscription?,
+    settings: AppSettings,
+    onSave: (Subscription) -> Unit,
+    onDelete: ((Subscription) -> Unit)?,
+    onDismiss: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val themeSpec = outflowThemeSpec()
+    val categories = categoryOptions()
+    val presets = presetServices()
+    val initialPreset = presetForId(existing?.presetId, presets)
+    var selectedPreset by remember { mutableStateOf(initialPreset) }
+    var customName by remember {
+        mutableStateOf(
+            if (existing != null && initialPreset == null) existing.name else ""
+        )
+    }
+    var priceText by remember { mutableStateOf(existing?.price?.toString() ?: "") }
+    var period by remember { mutableStateOf(existing?.period ?: BillingPeriod.MONTHLY) }
+    var renewalDate by remember { mutableStateOf(existing?.renewalDate ?: defaultRenewalDate(period)) }
+    var reminderMinutes by remember { mutableIntStateOf(existing?.reminderMinutes ?: settings.defaultReminderMinutes) }
+    var reminderHour by remember { mutableIntStateOf(existing?.reminderHour ?: settings.defaultReminderHour) }
+    var reminderMinute by remember { mutableIntStateOf(existing?.reminderMinute ?: settings.defaultReminderMinute) }
+    var useVibration by remember { mutableStateOf(existing?.useVibration ?: true) }
+    var useSound by remember { mutableStateOf(existing?.useSound ?: true) }
+    var currency by remember { mutableStateOf(existing?.currency ?: settings.defaultCurrency) }
+    var isTrial by remember { mutableStateOf(existing?.isTrial ?: false) }
+    var trialEndsOn by remember { mutableStateOf(existing?.trialEndsOn ?: LocalDate.now().plusDays(7).toString()) }
+    var category by remember {
+        mutableStateOf(
+            existing?.category?.let(Category::fromStorage)
+                ?: selectedPreset?.defaultCategory
+                ?: categories.last()
+        )
+    }
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTrialDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    var userPickedDate by remember { mutableStateOf(existing != null) }
+
+    LaunchedEffect(period) {
+        if (existing == null && !userPickedDate) {
+            renewalDate = defaultRenewalDate(period)
+        }
+    }
+
+    if (showDatePicker) {
+        val datePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = LocalDate.parse(renewalDate)
+                .atStartOfDay(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let {
+                        renewalDate = Instant.ofEpochMilli(it)
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalDate()
+                            .toString()
+                        userPickedDate = true
+                    }
+                    showDatePicker = false
+                }) {
+                    Text(stringResource(R.string.dialog_ok), color = colorScheme.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text(stringResource(R.string.dialog_cancel), color = colorScheme.onSurfaceVariant)
+                }
+            },
+            colors = DatePickerDefaults.colors(containerColor = colorScheme.surface)
+        ) {
+            DatePicker(
+                state = datePickerState,
+                colors = DatePickerDefaults.colors(
+                    containerColor = colorScheme.surface,
+                    titleContentColor = colorScheme.onSurface,
+                    headlineContentColor = colorScheme.onSurface,
+                    navigationContentColor = colorScheme.onSurface,
+                    yearContentColor = colorScheme.onSurface,
+                    currentYearContentColor = colorScheme.primary,
+                    selectedYearContainerColor = colorScheme.primary,
+                    selectedYearContentColor = Color.White,
+                    weekdayContentColor = colorScheme.onSurfaceVariant,
+                    subheadContentColor = colorScheme.onSurfaceVariant,
+                    dayContentColor = colorScheme.onSurface,
+                    disabledDayContentColor = colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                    selectedDayContainerColor = colorScheme.primary,
+                    selectedDayContentColor = Color.White,
+                    todayContentColor = colorScheme.primary,
+                    todayDateBorderColor = colorScheme.primary,
+                    dividerColor = colorScheme.outlineVariant
+                )
+            )
+        }
+    }
+
+    if (showTrialDatePicker) {
+        val trialDatePickerState = rememberDatePickerState(
+            initialSelectedDateMillis = LocalDate.parse(trialEndsOn)
+                .atStartOfDay(ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+        )
+        DatePickerDialog(
+            onDismissRequest = { showTrialDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    trialDatePickerState.selectedDateMillis?.let {
+                        trialEndsOn = Instant.ofEpochMilli(it)
+                            .atZone(ZoneId.systemDefault())
+                            .toLocalDate()
+                            .toString()
+                    }
+                    showTrialDatePicker = false
+                }) {
+                    Text(stringResource(R.string.dialog_ok), color = colorScheme.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTrialDatePicker = false }) {
+                    Text(stringResource(R.string.dialog_cancel), color = colorScheme.onSurfaceVariant)
+                }
+            },
+            colors = DatePickerDefaults.colors(containerColor = colorScheme.surface)
+        ) {
+            DatePicker(
+                state = trialDatePickerState,
+                colors = DatePickerDefaults.colors(
+                    containerColor = colorScheme.surface,
+                    titleContentColor = colorScheme.onSurface,
+                    headlineContentColor = colorScheme.onSurface,
+                    navigationContentColor = colorScheme.onSurface,
+                    yearContentColor = colorScheme.onSurface,
+                    currentYearContentColor = colorScheme.primary,
+                    selectedYearContainerColor = colorScheme.primary,
+                    selectedYearContentColor = Color.White,
+                    weekdayContentColor = colorScheme.onSurfaceVariant,
+                    subheadContentColor = colorScheme.onSurfaceVariant,
+                    dayContentColor = colorScheme.onSurface,
+                    disabledDayContentColor = colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                    selectedDayContainerColor = colorScheme.primary,
+                    selectedDayContentColor = Color.White,
+                    todayContentColor = colorScheme.primary,
+                    todayDateBorderColor = colorScheme.primary,
+                    dividerColor = colorScheme.outlineVariant
+                )
+            )
+        }
+    }
+
+    if (showTimePicker) {
+        val timePickerState = rememberTimePickerState(
+            initialHour = reminderHour,
+            initialMinute = reminderMinute
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePicker = false },
+            containerColor = colorScheme.surface,
+            title = {},
+            text = { TimePicker(state = timePickerState) },
+            confirmButton = {
+                TextButton(onClick = {
+                    reminderHour = timePickerState.hour
+                    reminderMinute = timePickerState.minute
+                    showTimePicker = false
+                }) {
+                    Text(stringResource(R.string.dialog_ok), color = colorScheme.primary)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePicker = false }) {
+                    Text(stringResource(R.string.dialog_cancel), color = colorScheme.onSurfaceVariant)
+                }
+            }
+        )
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = themeSpec.panelFill
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 40.dp)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = if (existing == null) stringResource(R.string.sheet_add_title) else stringResource(R.string.sheet_edit_title),
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = colorScheme.onSurface
+            )
+
+            SheetSectionLabel(stringResource(R.string.sheet_service))
+            var presetExpanded by remember { mutableStateOf(false) }
+            DarkDropdownField(
+                value = selectedPreset?.displayName ?: if (customName.isEmpty()) stringResource(R.string.field_choose_or_type_custom) else customName,
+                expanded = presetExpanded,
+                onExpandedChange = { presetExpanded = it }
+            ) {
+                presets.forEach { preset ->
+                    DropdownMenuItem(
+                        colors = MenuDefaults.itemColors(textColor = colorScheme.onSurface),
+                        text = { Text("${preset.icon}  ${preset.displayName}") },
+                        onClick = {
+                            selectedPreset = preset
+                            priceText = preset.defaultPrice.toString()
+                            period = preset.defaultPeriod
+                            category = preset.defaultCategory
+                            presetExpanded = false
+                        }
+                    )
+                }
+                DropdownMenuItem(
+                    colors = MenuDefaults.itemColors(textColor = colorScheme.onSurfaceVariant),
+                    text = { Text(stringResource(R.string.field_custom_option)) },
+                    onClick = {
+                        selectedPreset = null
+                        customName = ""
+                        presetExpanded = false
+                    }
+                )
+            }
+
+            if (selectedPreset == null) {
+                DarkTextField(
+                    value = customName,
+                    onValueChange = { customName = it },
+                    label = stringResource(R.string.field_name)
+                )
+            }
+
+            SheetSectionLabel(stringResource(R.string.sheet_category))
+            var categoryExpanded by remember { mutableStateOf(false) }
+            DarkDropdownField(
+                value = localizedCategory(category.storageValue),
+                expanded = categoryExpanded,
+                onExpandedChange = { categoryExpanded = it }
+            ) {
+                categories.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(localizedCategory(option.storageValue)) },
+                        onClick = {
+                            category = option
+                            categoryExpanded = false
+                        }
+                    )
+                }
+            }
+
+            SheetSectionLabel(stringResource(R.string.sheet_price_billing))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                var currencyExpanded by remember { mutableStateOf(false) }
+                Box(modifier = Modifier.width(84.dp)) {
+                    DarkDropdownField(
+                        value = currency,
+                        expanded = currencyExpanded,
+                        onExpandedChange = { currencyExpanded = it }
+                    ) {
+                        currencyOptions().forEach { option ->
+                            DropdownMenuItem(
+                                text = { Text(option) },
+                                onClick = {
+                                    currency = option
+                                    currencyExpanded = false
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f)) {
+                    DarkTextField(
+                        value = priceText,
+                        onValueChange = { priceText = it },
+                        label = stringResource(R.string.field_amount),
+                        keyboardType = KeyboardType.Decimal
+                    )
+                }
+
+                var periodExpanded by remember { mutableStateOf(false) }
+                Box(modifier = Modifier.weight(1f)) {
+                    DarkDropdownField(
+                        value = if (period == BillingPeriod.MONTHLY) stringResource(R.string.period_monthly) else stringResource(R.string.period_yearly),
+                        expanded = periodExpanded,
+                        onExpandedChange = { periodExpanded = it }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.period_monthly)) },
+                            onClick = {
+                                period = BillingPeriod.MONTHLY
+                                periodExpanded = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.period_yearly)) },
+                            onClick = {
+                                period = BillingPeriod.YEARLY
+                                periodExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            SheetSectionLabel(stringResource(R.string.sheet_renewal_date))
+            DarkTappableField(
+                value = renewalDate,
+                trailingIcon = {
+                    Icon(
+                        Icons.Default.CalendarToday,
+                        contentDescription = null,
+                        tint = colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                onClick = { showDatePicker = true }
+            )
+
+            SheetSectionLabel(stringResource(R.string.sheet_reminder))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ReminderOptions.forEach { (minutes, labelRes) ->
+                    DarkChip(
+                        label = stringResource(labelRes),
+                        selected = reminderMinutes == minutes,
+                        onClick = { reminderMinutes = minutes }
+                    )
+                }
+            }
+
+            if (reminderMinutes > 0) {
+                DarkTappableField(
+                    value = "%02d:%02d".format(reminderHour, reminderMinute),
+                    trailingIcon = {
+                        Icon(
+                            Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = { showTimePicker = true }
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                    DarkToggleRow(
+                        label = stringResource(R.string.toggle_vibration),
+                        checked = useVibration,
+                        onCheckedChange = { useVibration = it }
+                    )
+                    DarkToggleRow(
+                        label = stringResource(R.string.toggle_sound),
+                        checked = useSound,
+                        onCheckedChange = { useSound = it }
+                    )
+                }
+            }
+
+            SheetSectionLabel(stringResource(R.string.sheet_trial))
+            DarkToggleRow(
+                label = stringResource(R.string.sheet_trial_toggle),
+                checked = isTrial,
+                onCheckedChange = { isTrial = it }
+            )
+            if (isTrial) {
+                DarkTappableField(
+                    value = trialEndsOn,
+                    trailingIcon = {
+                        Icon(
+                            Icons.Default.CalendarToday,
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    onClick = { showTrialDatePicker = true }
+                )
+            }
+
+            val nameValid = selectedPreset != null || customName.isNotBlank()
+            val priceValid = priceText.toDoubleOrNull()?.let { it >= 0.0 } == true
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (nameValid && priceValid) themeSpec.heroBrush else Brush.verticalGradient(listOf(colorScheme.surfaceVariant, colorScheme.surfaceVariant)))
+                    .border(1.dp, themeSpec.panelBorder, RoundedCornerShape(16.dp))
+                    .clickable(enabled = nameValid && priceValid) {
+                        val preset = selectedPreset
+                        val derivedBillingDay = deriveBillingDayForSave(
+                            existing = existing,
+                            renewalDate = renewalDate,
+                            period = period
+                        )
+                        onSave(
+                            Subscription(
+                                id = existing?.id ?: 0L,
+                                name = preset?.canonicalName ?: customName.trim(),
+                                icon = preset?.icon ?: "⭐",
+                                colorHex = preset?.colorHex ?: "#4F7BE8",
+                                price = priceText.toDoubleOrNull() ?: 0.0,
+                                period = period,
+                                renewalDate = renewalDate,
+                                currency = currency,
+                                reminderMinutes = reminderMinutes,
+                                reminderHour = reminderHour,
+                                reminderMinute = reminderMinute,
+                                useVibration = useVibration,
+                                useSound = useSound,
+                                category = category.storageValue,
+                                isTrial = isTrial,
+                                trialEndsOn = if (isTrial) trialEndsOn else null,
+                                presetId = preset?.id,
+                                billingDay = derivedBillingDay
+                            )
+                        )
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = null,
+                        tint = if (nameValid && priceValid) Color.White else colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (existing == null) stringResource(R.string.action_save_add) else stringResource(R.string.action_save_edit),
+                        color = if (nameValid && priceValid) Color.White else colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            if (existing != null && onDelete != null) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        stringResource(R.string.action_remove_subscription),
+                        color = Color.Red,
+                        modifier = Modifier
+                            .clickable { onDelete(existing) }
+                            .padding(vertical = 8.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+fun SheetSectionLabel(text: String) {
+    val colorScheme = MaterialTheme.colorScheme
+    Text(
+        text = text.uppercase(Locale.getDefault()),
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        letterSpacing = 0.5.sp
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DarkDropdownField(
+    value: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val themeSpec = outflowThemeSpec()
+    ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = onExpandedChange) {
+        Box(
+            modifier = Modifier
+                .menuAnchor()
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(themeSpec.panelFill)
+                .border(1.dp, themeSpec.panelBorder, RoundedCornerShape(12.dp))
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            contentAlignment = Alignment.CenterStart
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(value, color = colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+            }
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+            modifier = Modifier.background(colorScheme.surface),
+            content = content
+        )
+    }
+}
+
+@Composable
+fun DarkTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    keyboardType: KeyboardType = KeyboardType.Text
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val themeSpec = outflowThemeSpec()
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text(label, color = colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = themeSpec.panelFill,
+            unfocusedContainerColor = themeSpec.panelFill,
+            focusedBorderColor = colorScheme.primary,
+            unfocusedBorderColor = themeSpec.panelBorder,
+            focusedTextColor = colorScheme.onSurface,
+            unfocusedTextColor = colorScheme.onSurface,
+            cursorColor = colorScheme.primary
+        )
+    )
+}
+
+@Composable
+fun DarkTappableField(
+    value: String,
+    trailingIcon: @Composable () -> Unit,
+    onClick: () -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val themeSpec = outflowThemeSpec()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(themeSpec.panelFill)
+            .border(1.dp, themeSpec.panelBorder, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 14.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(value, color = colorScheme.onSurface, fontWeight = FontWeight.Medium)
+            trailingIcon()
+        }
+    }
+}
+
+@Composable
+fun DarkChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    leadingIcon: (@Composable () -> Unit)? = null
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val themeSpec = outflowThemeSpec()
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) themeSpec.heroBrush else Brush.verticalGradient(listOf(themeSpec.chipFill, themeSpec.chipFill)))
+            .border(1.dp, themeSpec.panelBorder, RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            leadingIcon?.invoke()
+            Text(
+                label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (selected) themeSpec.heroTextColor else colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+fun DarkToggleRow(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    val colorScheme = MaterialTheme.colorScheme
+    val themeSpec = outflowThemeSpec()
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.clickable { onCheckedChange(!checked) }
+    ) {
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(if (checked) themeSpec.heroBrush else Brush.verticalGradient(listOf(themeSpec.chipFill, themeSpec.chipFill)))
+                .border(1.dp, themeSpec.panelBorder, RoundedCornerShape(6.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            if (checked) {
+                Icon(
+                    Icons.Default.Check,
+                    contentDescription = null,
+                    tint = colorScheme.onPrimary,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+        Text(label, color = colorScheme.onSurface, fontWeight = FontWeight.Medium)
+    }
+}
+
+data class PresetService(
+    val definition: PresetDefinition,
+    val displayName: String,
+){
+    val id: String get() = definition.id
+    val canonicalName: String get() = definition.canonicalName
+    val icon: String get() = definition.icon
+    val colorHex: String get() = definition.colorHex
+    val defaultPrice: Double get() = definition.defaultPrice
+    val defaultPeriod: BillingPeriod get() = definition.defaultPeriod
+    val defaultCategory: Category get() = definition.defaultCategory
+}
+
+@Composable
+private fun presetServices(): List<PresetService> =
+    SubscriptionNormalization.presets.map { definition ->
+        PresetService(
+            definition = definition,
+            displayName = stringResource(presetDisplayNameRes(definition.id))
+        )
+    }
+
+private fun presetDisplayNameRes(id: String): Int = when (id) {
+    "netflix" -> R.string.preset_netflix
+    "spotify" -> R.string.preset_spotify
+    "amazon_prime" -> R.string.preset_amazon_prime
+    "disney_plus" -> R.string.preset_disney_plus
+    "youtube_premium" -> R.string.preset_youtube_premium
+    "apple_tv" -> R.string.preset_apple_tv
+    "icloud" -> R.string.preset_icloud
+    "gym" -> R.string.preset_gym
+    "microsoft_365" -> R.string.preset_microsoft_365
+    "playstation_plus" -> R.string.preset_playstation_plus
+    "xbox_game_pass" -> R.string.preset_xbox_game_pass
+    "chatgpt_plus" -> R.string.preset_chatgpt_plus
+    else -> error("Unknown preset id '$id'")
+}
+
+@Composable
+fun categoryOptions(): List<Category> = Category.entries.toList()
+
+fun currencyOptions(): List<String> = listOf("£", "$", "€", "RON", "₹", "₨", "¥", "元", "₩", "د.إ", "C$")
+
+private fun presetForId(id: String?, presets: List<PresetService>): PresetService? =
+    presets.firstOrNull { it.id == id }
+
+private fun deriveBillingDayForSave(
+    existing: Subscription?,
+    renewalDate: String,
+    period: BillingPeriod
+): Int {
+    if (
+        existing?.billingDay != null &&
+        existing.renewalDate == renewalDate &&
+        existing.period == period
+    ) {
+        return existing.billingDay
+    }
+
+    return Subscription.billingDayFromDate(renewalDate)
+}

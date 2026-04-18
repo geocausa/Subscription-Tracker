@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Pre-Android-12 auto-backup rules. Even though android:allowBackup is "false"
+  in the manifest, Android still reads this file for any future case where
+  backup might be selectively enabled. We keep it present and explicit so the
+  privacy posture is documented, not accidental.
+
+  Exclude EVERYTHING: database, SharedPreferences, and the files/ folder
+  (where crash logs live). Outflow's privacy promise is that subscription
+  data does not leave the device.
+-->
+<full-backup-content>
+    <exclude domain="database" path="outflow.db" />
+    <exclude domain="database" path="outflow.db-journal" />
+    <exclude domain="database" path="outflow.db-shm" />
+    <exclude domain="database" path="outflow.db-wal" />
+    <exclude domain="sharedpref" path="outflow_prefs.xml" />
+    <exclude domain="file" path="crashes" />
+</full-backup-content>

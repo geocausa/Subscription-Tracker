@@ -1,0 +1,43 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!--
+        Outflow icon — downward arrow dissolving into three lines.
+        The arrow shaft narrows as it flows down, the three horizontal
+        bars beneath it suggest recurring charges draining out.
+        All paths are warm white (#F2F2F0) on the dark background.
+    -->
+
+    <!-- Arrow shaft — tall vertical bar, slightly narrowing -->
+    <path
+        android:pathData="M51,22 L57,22 L57,62 L51,62 Z"
+        android:fillColor="#F2F2F0" />
+
+    <!-- Arrow head — clean chevron pointing down -->
+    <path
+        android:pathData="M38,55 L54,74 L70,55 L65,55 L54,67 L43,55 Z"
+        android:fillColor="#F2F2F0" />
+
+    <!-- Three dissolving lines — full, partial, minimal -->
+    <!-- Line 1 — full width, solid -->
+    <path
+        android:pathData="M30,80 L78,80 Q79,80 79,81.5 L79,83.5 Q79,85 78,85 L30,85 Q29,85 29,83.5 L29,81.5 Q29,80 30,80 Z"
+        android:fillColor="#F2F2F0"
+        android:fillAlpha="0.85" />
+
+    <!-- Line 2 — slightly shorter, fading -->
+    <path
+        android:pathData="M34,89 L74,89 Q75,89 75,90.5 L75,92.5 Q75,94 74,94 L34,94 Q33,94 33,92.5 L33,90.5 Q33,89 34,89 Z"
+        android:fillColor="#F2F2F0"
+        android:fillAlpha="0.45" />
+
+    <!-- Line 3 — shortest, near invisible — the drain -->
+    <path
+        android:pathData="M39,98 L69,98 Q70,98 70,99.5 L70,101 Q70,102 69,102 L39,102 Q38,102 38,101 L38,99.5 Q38,98 39,98 Z"
+        android:fillColor="#F2F2F0"
+        android:fillAlpha="0.18" />
+
+</vector>
