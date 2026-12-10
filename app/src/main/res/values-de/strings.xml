@@ -185,4 +185,21 @@
     <string name="preset_playstation_plus">PlayStation Plus</string>
     <string name="preset_xbox_game_pass">Xbox Game Pass</string>
     <string name="preset_chatgpt_plus">ChatGPT Plus</string>
+    <string name="field_notes_optional">Notizen (optional)</string>
+    <string name="field_notes_hint">Notiz hinzufügen</string>
+    <string name="details_notes">Notizen</string>
+    <string name="full_backup_hint">Vollständige Sicherungen enthalten Abos, Zahlungsverlauf und Einstellungen. Die JSON-Datei ist nicht verschlüsselt. Bewahre sie sicher auf.</string>
+    <string name="full_backup_export">Vollständige Sicherung exportieren (JSON)</string>
+    <string name="full_backup_import">Vollständige Sicherung wiederherstellen (JSON)</string>
+    <string name="full_backup_recovery">Letzte Wiederherstellungskopie laden</string>
+    <string name="csv_backup_export">Abos exportieren (CSV)</string>
+    <string name="csv_backup_import">Abos importieren (CSV)</string>
+    <string name="full_backup_confirm_title">Aktuelle Daten ersetzen?</string>
+    <string name="full_backup_confirm_body">Abos, Zahlungsverlauf und Einstellungen werden ersetzt. Zuvor wird eine Wiederherstellungskopie gespeichert.</string>
+    <string name="csv_restore_warning">CSV stellt nur Abos wieder her und ersetzt aktuelle Abos und den Zahlungsverlauf. Zuvor wird eine vollständige Kopie gespeichert.</string>
+    <string name="full_backup_working">Sicherung wird verarbeitet…</string>
+    <string name="full_backup_saved">Vollständige Sicherung gespeichert.</string>
+    <string name="full_backup_failed">Sicherung fehlgeschlagen. Prüfe die Datei und den freien Speicher.</string>
+    <string name="full_backup_restored">%1$d Abos und %2$d Zahlungen wiederhergestellt.</string>
+    <string name="full_backup_restored_reminder_warning">%1$d Abos und %2$d Zahlungen wiederhergestellt. Einige Erinnerungen konnten nicht geplant werden.</string>
 </resources>

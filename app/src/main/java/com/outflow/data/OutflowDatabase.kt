@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Subscription::class, RenewalHistory::class],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -105,10 +105,17 @@ abstract class OutflowDatabase : RoomDatabase() {
             }
         }
 
+        internal val migration4To5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE subscriptions ADD COLUMN `notes` TEXT")
+            }
+        }
+
         private val migrations: Array<Migration> = arrayOf(
             migration1To2,
             migration2To3,
-            migration3To4
+            migration3To4,
+            migration4To5
         )
 
         fun getInstance(context: Context): OutflowDatabase =

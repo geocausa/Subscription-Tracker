@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SubscriptionDao {
+    @Query("SELECT * FROM subscriptions ORDER BY id")
+    suspend fun snapshot(): List<Subscription>
+
     @Query("SELECT * FROM subscriptions ORDER BY renewalDate ASC")
     fun getAll(): Flow<List<Subscription>>
 

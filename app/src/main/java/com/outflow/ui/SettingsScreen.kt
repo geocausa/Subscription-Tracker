@@ -58,6 +58,7 @@ fun SettingsSheet(
     settings: AppSettings,
     backupFileName: String,
     hasPreImportBackup: Boolean,
+    hasFullRecovery: Boolean,
     hasCrashLog: Boolean,
     onDismiss: () -> Unit,
     onDefaultCurrencyChange: (String) -> Unit,
@@ -73,7 +74,10 @@ fun SettingsSheet(
     onRestorePreImportBackup: () -> Unit,
     onResetDatabase: () -> Unit,
     onExport: (Uri) -> Unit,
-    onImport: (Uri) -> Unit
+    onImport: (Uri) -> Unit,
+    onFullExport: (Uri) -> Unit,
+    onFullImport: (Uri) -> Unit,
+    onFullRecovery: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val themeSpec = outflowThemeSpec()
@@ -81,6 +85,8 @@ fun SettingsSheet(
     var showResetWarning by remember { mutableStateOf(false) }
     var showResetConfirm by remember { mutableStateOf(false) }
     var resetConfirmationText by rememberSaveable { mutableStateOf("") }
+    var pendingRestoreUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var pendingRestoreKind by rememberSaveable { mutableStateOf(0) }
     val ringtonePickerTitle = stringResource(R.string.settings_pick_ringtone)
 
     val ringtoneLauncher = rememberLauncherForActivityResult(
@@ -93,10 +99,47 @@ fun SettingsSheet(
     }
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
-    ) { uri -> uri?.let(onImport) }
+    ) { uri -> if (uri != null) { pendingRestoreUri = uri; pendingRestoreKind = 2 } }
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
     ) { uri -> uri?.let(onExport) }
+
+    val fullImportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> if (uri != null) { pendingRestoreUri = uri; pendingRestoreKind = 1 } }
+    val fullExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> uri?.let(onFullExport) }
+
+    if (pendingRestoreKind != 0) {
+        AlertDialog(
+            onDismissRequest = { pendingRestoreKind = 0; pendingRestoreUri = null },
+            title = { Text(stringResource(R.string.full_backup_confirm_title)) },
+            text = { Text(stringResource(
+                if (pendingRestoreKind == 2 || pendingRestoreKind == 4)
+                    R.string.csv_restore_warning else R.string.full_backup_confirm_body
+            )) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val kind = pendingRestoreKind
+                    val uri = pendingRestoreUri
+                    pendingRestoreKind = 0
+                    pendingRestoreUri = null
+                    when (kind) {
+                        1 -> uri?.let(onFullImport)
+                        2 -> uri?.let(onImport)
+                        3 -> onFullRecovery()
+                        4 -> onRestorePreImportBackup()
+                    }
+                }) { Text(stringResource(R.string.dialog_continue)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreKind = 0; pendingRestoreUri = null }) {
+                    Text(stringResource(R.string.dialog_cancel))
+                }
+            }
+        )
+    }
 
     if (showTimePicker) {
         val timePickerState = rememberTimePickerState(
@@ -369,13 +412,35 @@ fun SettingsSheet(
                 color = colorScheme.onSurfaceVariant,
                 fontSize = 13.sp
             )
+            Text(
+                text = stringResource(R.string.full_backup_hint),
+                color = colorScheme.onSurfaceVariant,
+                fontSize = 13.sp
+            )
             DarkTappableField(
-                value = stringResource(R.string.settings_export_backup),
+                value = stringResource(R.string.full_backup_export),
+                trailingIcon = {},
+                onClick = { fullExportLauncher.launch("outflow-full-backup.json") }
+            )
+            DarkTappableField(
+                value = stringResource(R.string.full_backup_import),
+                trailingIcon = {},
+                onClick = { fullImportLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+            )
+            if (hasFullRecovery) {
+                DarkTappableField(
+                    value = stringResource(R.string.full_backup_recovery),
+                    trailingIcon = {},
+                    onClick = { pendingRestoreKind = 3 }
+                )
+            }
+            DarkTappableField(
+                value = stringResource(R.string.csv_backup_export),
                 trailingIcon = {},
                 onClick = { exportLauncher.launch(backupFileName) }
             )
             DarkTappableField(
-                value = stringResource(R.string.settings_import_backup),
+                value = stringResource(R.string.csv_backup_import),
                 trailingIcon = {},
                 onClick = { importLauncher.launch(arrayOf("text/csv", "text/plain", "*/*")) }
             )
@@ -383,7 +448,7 @@ fun SettingsSheet(
                 DarkTappableField(
                     value = stringResource(R.string.settings_restore_pre_import_backup),
                     trailingIcon = {},
-                    onClick = onRestorePreImportBackup
+                    onClick = { pendingRestoreKind = 4 }
                 )
             }
             // Phase 6 — user-controlled weekly backup reminder, default off.

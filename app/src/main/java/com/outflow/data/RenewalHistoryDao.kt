@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface RenewalHistoryDao {
+    @Query("SELECT * FROM renewal_history ORDER BY id")
+    suspend fun snapshot(): List<RenewalHistory>
+
     @Query("SELECT * FROM renewal_history ORDER BY confirmedOn DESC, id DESC")
     fun getAll(): Flow<List<RenewalHistory>>
 

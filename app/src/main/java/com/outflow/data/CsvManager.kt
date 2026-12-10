@@ -6,9 +6,7 @@ import android.net.Uri
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.outflow.R
-import java.io.BufferedReader
 import java.io.File
-import java.io.InputStreamReader
 import java.time.LocalDate
 
 data class CsvImportResult(
@@ -19,7 +17,7 @@ data class CsvImportResult(
 
 object CsvManager {
     private const val TAG = "CsvManager"
-    private const val Header = "name,icon,colorHex,price,period,renewalDate,currency,reminderMinutes,reminderHour,reminderMinute,useVibration,useSound,category,isTrial,trialEndsOn,isPaidByOthers,presetId,billingDay"
+    private const val Header = "name,icon,colorHex,price,period,renewalDate,currency,reminderMinutes,reminderHour,reminderMinute,useVibration,useSound,category,isTrial,trialEndsOn,isPaidByOthers,presetId,billingDay,notes"
     private const val PreImportBackupFileName = "pre_import_backup.csv"
 
     fun export(context: Context, subscriptions: List<Subscription>): Uri {
@@ -57,8 +55,8 @@ object CsvManager {
         val result = mutableListOf<Subscription>()
         var skippedRows = 0
         context.contentResolver.openInputStream(uri)?.use { stream ->
-            BufferedReader(InputStreamReader(stream)).useLines { lines ->
-                lines.drop(1).forEachIndexed { index, line ->
+            stream.bufferedReader().use { reader ->
+                CsvRecords.read(reader).drop(1).forEachIndexed { index, line ->
                     val rowNumber = index + 2
                     runCatching { parseCsvRow(line) }
                         .onSuccess(result::add)
@@ -105,7 +103,7 @@ object CsvManager {
         }
     }
 
-    private fun toCsvRow(subscription: Subscription): String {
+    internal fun toCsvRow(subscription: Subscription): String {
         val safeTrialEndsOn = subscription.trialEndsOn.orEmpty()
         return listOf(
             quoted(subscription.name),
@@ -125,13 +123,14 @@ object CsvManager {
             safeTrialEndsOn,
             subscription.isPaidByOthers.toString(),
             subscription.presetId.orEmpty(),
-            (subscription.billingDay ?: Subscription.billingDayFromDate(subscription.renewalDate)).toString()
+            (subscription.billingDay ?: Subscription.billingDayFromDate(subscription.renewalDate)).toString(),
+            quoted(subscription.notes.orEmpty())
         ).joinToString(",")
     }
 
     private fun quoted(value: String): String = "\"${value.replace("\"", "\"\"")}\""
 
-    private fun parseCsvRow(row: String): Subscription {
+    internal fun parseCsvRow(row: String): Subscription {
         require(row.isNotBlank()) { "row is blank" }
         val fields = splitCsvRow(row)
         require(fields.size >= 12) { "expected at least 12 columns, found ${fields.size}" }
@@ -168,7 +167,8 @@ object CsvManager {
                 trialEndsOn = trialEndsOn,
                 isPaidByOthers = parseOptionalBoolean(fields, 15, false, "isPaidByOthers"),
                 presetId = fields.getOrNull(16).orEmpty().ifBlank { null },
-                billingDay = billingDay
+                billingDay = billingDay,
+                notes = fields.getOrNull(18)?.takeUnless { it.isBlank() }
             )
         )
     }

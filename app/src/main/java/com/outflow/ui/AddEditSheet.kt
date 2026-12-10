@@ -102,6 +102,7 @@ fun AddEditSheet(
             if (existing != null && initialPreset == null) existing.name else ""
         )
     }
+    var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
     var priceText by remember { mutableStateOf(existing?.price?.toString() ?: "") }
     var period by remember { mutableStateOf(existing?.period ?: BillingPeriod.MONTHLY) }
     var renewalDate by remember { mutableStateOf(existing?.renewalDate ?: defaultRenewalDate(period)) }
@@ -471,6 +472,14 @@ fun AddEditSheet(
                 )
             }
 
+            SheetSectionLabel(stringResource(R.string.field_notes_optional))
+            DarkTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = stringResource(R.string.field_notes_hint),
+                singleLine = false
+            )
+
             val nameValid = selectedPreset != null || customName.isNotBlank()
             val priceValid = priceText.toDoubleOrNull()?.let { it >= 0.0 } == true
 
@@ -492,8 +501,8 @@ fun AddEditSheet(
                             Subscription(
                                 id = existing?.id ?: 0L,
                                 name = preset?.canonicalName ?: customName.trim(),
-                                icon = preset?.icon ?: "⭐",
-                                colorHex = preset?.colorHex ?: "#4F7BE8",
+                                icon = preset?.icon ?: existing?.takeIf { it.presetId == null }?.icon ?: "⭐",
+                                colorHex = preset?.colorHex ?: existing?.takeIf { it.presetId == null }?.colorHex ?: "#4F7BE8",
                                 price = priceText.toDoubleOrNull() ?: 0.0,
                                 period = period,
                                 renewalDate = renewalDate,
@@ -506,8 +515,10 @@ fun AddEditSheet(
                                 category = category.storageValue,
                                 isTrial = isTrial,
                                 trialEndsOn = if (isTrial) trialEndsOn else null,
+                                isPaidByOthers = existing?.isPaidByOthers ?: false,
                                 presetId = preset?.id,
-                                billingDay = derivedBillingDay
+                                billingDay = derivedBillingDay,
+                                notes = notes.takeUnless { it.isBlank() }
                             )
                         )
                     },
@@ -601,7 +612,8 @@ fun DarkTextField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
-    keyboardType: KeyboardType = KeyboardType.Text
+    keyboardType: KeyboardType = KeyboardType.Text,
+    singleLine: Boolean = true
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val themeSpec = outflowThemeSpec()
@@ -610,7 +622,9 @@ fun DarkTextField(
         onValueChange = onValueChange,
         placeholder = { Text(label, color = colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
         modifier = Modifier.fillMaxWidth(),
-        singleLine = true,
+        singleLine = singleLine,
+        minLines = if (singleLine) 1 else 3,
+        maxLines = if (singleLine) 1 else 6,
         shape = RoundedCornerShape(12.dp),
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         colors = OutlinedTextFieldDefaults.colors(
