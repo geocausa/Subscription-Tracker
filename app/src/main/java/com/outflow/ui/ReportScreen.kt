@@ -57,69 +57,75 @@ fun ReportScreen(
                 color = colorScheme.onSurface
             )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(themeSpec.heroBrush)
-                    .border(1.dp, themeSpec.panelBorder, RoundedCornerShape(22.dp))
-                    .padding(18.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = stringResource(
-                            R.string.report_headline,
-                            report.currentMonthLabel,
-                            report.lastMonthLabel
-                        ),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = themeSpec.heroMutedTextColor
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                        ReportHeadlineValue(
-                            label = stringResource(R.string.report_this_month),
-                            amount = report.currentMonthTotal,
-                            currency = report.dominantCurrency,
-                            color = themeSpec.heroTextColor
+            report.currencies.forEach { currencyReport ->
+                Text(currencyReport.currency.ifBlank { "—" }, fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp, color = colorScheme.onSurface)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(themeSpec.heroBrush)
+                        .border(1.dp, themeSpec.panelBorder, RoundedCornerShape(22.dp))
+                        .padding(18.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = stringResource(
+                                R.string.report_headline,
+                                currencyReport.currentMonthLabel,
+                                currencyReport.lastMonthLabel
+                            ),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = themeSpec.heroMutedTextColor
                         )
-                        ReportHeadlineValue(
-                            label = stringResource(R.string.report_last_month),
-                            amount = report.lastMonthTotal,
-                            currency = report.dominantCurrency,
-                            color = themeSpec.heroTextColor
-                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                            ReportHeadlineValue(
+                                label = stringResource(R.string.report_this_month),
+                                amount = currencyReport.currentMonthTotal,
+                                currency = currencyReport.currency,
+                                color = themeSpec.heroTextColor
+                            )
+                            ReportHeadlineValue(
+                                label = stringResource(R.string.report_last_month),
+                                amount = currencyReport.lastMonthTotal,
+                                currency = currencyReport.currency,
+                                color = themeSpec.heroTextColor
+                            )
+                        }
                     }
                 }
-            }
 
-            ReportSection(title = stringResource(R.string.report_last_six_months))
-            if (report.monthlyTrend.all { it.amount == 0.0 }) {
-                Text(
-                    text = stringResource(R.string.report_empty_history),
-                    color = colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp
-                )
-            } else {
-                MiniBarChart(report)
-            }
-
-            ReportSection(title = stringResource(R.string.report_category_breakdown))
-            report.categoryBreakdown.forEach { entry ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(localizedCategory(entry.category), color = colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                ReportSection(title = stringResource(R.string.report_last_six_months))
+                if (currencyReport.monthlyTrend.any { !it.amount.isFinite() }) {
+                    Text(stringResource(R.string.legacy_data_warning), color = colorScheme.error)
+                } else if (currencyReport.monthlyTrend.all { it.amount == 0.0 }) {
                     Text(
-                        stringResource(
-                            R.string.report_monthly_equivalent,
-                            currencyAmount(report.dominantCurrency, entry.monthlyTotal)
-                        ),
+                        text = stringResource(R.string.report_empty_history),
                         color = colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp
+                        fontSize = 14.sp
                     )
+                } else {
+                    MiniBarChart(currencyReport)
+                }
+
+                ReportSection(title = stringResource(R.string.report_category_breakdown))
+                currencyReport.categoryBreakdown.forEach { entry ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(localizedCategory(entry.category), color = colorScheme.onSurface, fontWeight = FontWeight.Medium)
+                        Text(
+                            stringResource(
+                                R.string.report_monthly_equivalent,
+                                currencyAmount(currencyReport.currency, entry.monthlyTotal)
+                            ),
+                            color = colorScheme.onSurfaceVariant,
+                            fontSize = 13.sp
+                        )
+                    }
                 }
             }
 
@@ -163,7 +169,7 @@ private fun ReportHeadlineValue(
     Column {
         Text(label, fontSize = 11.sp, color = color.copy(alpha = 0.68f))
         Text(
-            "$currency%.2f".format(amount),
+            currencyAmount(currency, amount),
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
             color = color
@@ -183,7 +189,7 @@ private fun ReportSection(title: String) {
 }
 
 @Composable
-private fun MiniBarChart(report: ReportUiState) {
+private fun MiniBarChart(report: CurrencyReport) {
     val colorScheme = MaterialTheme.colorScheme
     val themeSpec = outflowThemeSpec()
     val maxAmount = report.monthlyTrend.maxOfOrNull { it.amount }?.takeIf { it > 0.0 } ?: 1.0

@@ -20,6 +20,7 @@ internal class FullBackupStore(
     companion object { private val restoreMutex = Mutex() }
 
     private val recovery = AtomicFile(recoveryFile)
+    private val olderRecovery = AtomicFile(File(recoveryFile.path + ".previous"))
     private val journal = AtomicFile(journalFile)
 
     suspend fun snapshot(): FullBackup = database.withTransaction {
@@ -37,8 +38,16 @@ internal class FullBackupStore(
 
     fun hasRecovery() = recovery.hasCommittedFile()
     fun readRecovery(): FullBackup = recovery.openRead().use(FullBackupCodec::read)
+    fun hasOlderRecovery() = olderRecovery.hasCommittedFile()
+    fun readOlderRecovery(): FullBackup = olderRecovery.openRead().use(FullBackupCodec::read)
 
     fun saveRecovery(backup: FullBackup) {
+        // Validate the new generation before rotating anything.
+        FullBackupCodec.encode(backup)
+        if (hasRecovery()) {
+            // A corrupt previous generation must never be silently overwritten.
+            writeAtomic(olderRecovery, readRecovery())
+        }
         writeAtomic(recovery, backup)
     }
 

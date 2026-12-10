@@ -23,6 +23,12 @@ import com.outflow.data.Subscription
 import com.outflow.data.SubscriptionRepository
 import com.outflow.data.confirmRenewal
 import com.outflow.data.totalsByCurrency
+import com.outflow.data.recurringTotals
+import com.outflow.data.RecurringTotal
+import com.outflow.data.safeMoneySum
+import com.outflow.data.SubscriptionValidation
+import com.outflow.data.RescueArchive
+import kotlinx.coroutines.flow.flowOn
 import com.outflow.data.VibrationPattern
 import com.outflow.notifications.NotificationHelper
 import com.outflow.util.CrashHandler
@@ -63,22 +69,26 @@ data class SubscriptionLifetimeSpend(
     val totalPaid: Double
 )
 
+data class CurrencyReport(
+    val currency: String,
+    val currentMonthLabel: String,
+    val currentMonthTotal: Double,
+    val lastMonthLabel: String,
+    val lastMonthTotal: Double,
+    val monthlyTrend: List<ReportMonth>,
+    val categoryBreakdown: List<CategorySpend>
+)
+
 data class ReportUiState(
-    val currentMonthLabel: String = "",
-    val currentMonthTotal: Double = 0.0,
-    val lastMonthLabel: String = "",
-    val lastMonthTotal: Double = 0.0,
-    val monthlyTrend: List<ReportMonth> = emptyList(),
-    val categoryBreakdown: List<CategorySpend> = emptyList(),
-    val lifetimeSpend: List<SubscriptionLifetimeSpend> = emptyList(),
-    // Dominant currency across all subscriptions — report screen uses this instead of hardcoded £
-    val dominantCurrency: String = "£"
+    val currencies: List<CurrencyReport> = emptyList(),
+    val lifetimeSpend: List<SubscriptionLifetimeSpend> = emptyList()
 )
 
 data class HomeUiState(
     val subscriptions: List<Subscription> = emptyList(),
-    val monthlyTotal: Double = 0.0,
-    val yearlyTotal: Double = 0.0,
+    val recurringTotals: List<RecurringTotal> = emptyList(),
+    val subscriptionCount: Int = 0,
+    val hasInvalidRecords: Boolean = false,
     val pendingRenewals: List<Subscription> = emptyList(),
     val importMessage: String? = null,
     val searchQuery: String = "",
@@ -113,6 +123,8 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
     val backupBusy: StateFlow<Boolean> = _backupBusy
     private val _hasFullRecovery = MutableStateFlow(java.io.File(app.filesDir, "pre_restore_full.json").exists())
     val hasFullRecovery: StateFlow<Boolean> = _hasFullRecovery
+    private val _hasOlderRecovery = MutableStateFlow(java.io.File(app.filesDir, "pre_restore_full.json.previous").exists())
+    val hasOlderRecovery: StateFlow<Boolean> = _hasOlderRecovery
 
 
     private val dismissedIds = MutableStateFlow<Set<Long>>(emptySet())
@@ -159,8 +171,8 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
         val categoryLabels = categoryLabelsByLanguage[appSettings.language] ?: emptyMap()
         val pending = inputs.subscriptions.filter { subscription ->
             if (subscription.id in inputs.dismissedIds) return@filter false
-            val renewal = LocalDate.parse(subscription.renewalDate)
-            ChronoUnit.DAYS.between(today, renewal) <= 0 || subscription.id in inputs.notifiedIds
+            val renewal = runCatching { LocalDate.parse(subscription.renewalDate) }.getOrNull()
+            (renewal != null && !renewal.isAfter(today)) || subscription.id in inputs.notifiedIds
         }
         val activeSubscriptions = inputs.subscriptions.filterNot { it in pending }
         val visiblePending = pending
@@ -169,17 +181,15 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
         val visibleActive = activeSubscriptions
             .filter { it.matchesSearch(inputs.searchQuery, categoryLabels) }
             .sortedBy { it.renewalDate }
-        val visibleAll = visibleActive + visiblePending
-        val dominantVisibleCurrency = dominantCurrency(
-            subscriptions = visibleAll,
-            fallbackCurrency = appSettings.defaultCurrency
-        )
-        val visibleTotals = visibleAll.filter { it.currency == dominantVisibleCurrency }
-
         HomeUiState(
             subscriptions = visibleActive,
-            monthlyTotal = visibleTotals.sumOf { it.monthlyPrice },
-            yearlyTotal = visibleTotals.sumOf { it.yearlyPrice },
+            recurringTotals = recurringTotals(inputs.subscriptions).ifEmpty {
+                listOf(RecurringTotal(appSettings.defaultCurrency, 0.0, 0.0))
+            },
+            subscriptionCount = inputs.subscriptions.size,
+            hasInvalidRecords = inputs.subscriptions.any { runCatching { SubscriptionValidation.requireValid(it) }.isFailure } ||
+                effectiveHistory.any { !SubscriptionValidation.validMoney(it.amountPaid) || !SubscriptionValidation.validCurrency(it.currency) ||
+                    runCatching { SubscriptionValidation.date(it.confirmedOn) }.isFailure },
             pendingRenewals = visiblePending,
             importMessage = inputs.importMessage,
             searchQuery = inputs.searchQuery,
@@ -189,7 +199,7 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
             hasPreImportBackup = CsvManager.hasPreImportBackup(app),
             hasCrashLog = hasCrash
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(settings = preferences.getSettings()))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(settings = preferences.getSettings()))
 
     fun markNotified(subscriptionId: Long) {
         notifiedIds.value = notifiedIds.value + subscriptionId
@@ -218,17 +228,32 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun addSubscription(subscription: Subscription) = viewModelScope.launch {
         mutationLock.withLock {
-            val id = repository.insert(subscription)
-            NotificationHelper.scheduleReminder(getApplication(), subscription.copy(id = id))
+            try {
+                val id = repository.insert(subscription)
+                runCatching { NotificationHelper.scheduleReminder(getApplication(), subscription.copy(id = id)) }
+                    .onFailure { Log.w(TAG, "Reminder scheduling failed after save", it) }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                Log.e(TAG, "Subscription save failed", error)
+                publishImportMessage(getApplication<Application>().getString(R.string.operation_failed))
+            }
         }
     }
 
     fun updateSubscription(subscription: Subscription) = viewModelScope.launch {
         mutationLock.withLock {
-            repository.update(subscription)
-            NotificationHelper.cancelReminder(getApplication(), subscription.id)
-            NotificationHelper.cancelTrialReminder(getApplication(), subscription.id)
-            NotificationHelper.scheduleReminder(getApplication(), subscription)
+            try {
+                repository.update(subscription)
+                runCatching {
+                    NotificationHelper.cancelReminder(getApplication(), subscription.id)
+                    NotificationHelper.cancelTrialReminder(getApplication(), subscription.id)
+                    NotificationHelper.scheduleReminder(getApplication(), subscription)
+                }.onFailure { Log.w(TAG, "Reminder scheduling failed after update", it) }
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) {
+                Log.e(TAG, "Subscription update failed", error)
+                publishImportMessage(getApplication<Application>().getString(R.string.operation_failed))
+            }
         }
     }
 
@@ -250,7 +275,7 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
         val backupAt = LocalDateTime.now().toString()
         preferences.setLastBackupAt(backupAt)
         settings.value = preferences.getSettings()
-        val message = context.getString(R.string.csv_backup_saved)
+        val message = context.getString(R.string.csv_backup_saved_count, subscriptions.size, backupDisplayName(context, uri))
         publishImportMessage(message)
         NotificationHelper.notifyBackupResult(context, message)
     }
@@ -269,7 +294,14 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
         fullBackupStore.write(uri, snapshot.copy(settings = snapshot.settings.copy(lastBackupAt = timestamp)))
         preferences.setLastBackupAt(timestamp)
         settings.value = preferences.getSettings()
-        val message = context.getString(R.string.full_backup_saved)
+        val message = context.getString(R.string.full_backup_saved_count, snapshot.subscriptions.size, snapshot.history.size, backupDisplayName(context, uri))
+        publishImportMessage(message)
+        NotificationHelper.notifyBackupResult(context, message)
+    }
+
+    fun exportRescueArchive(uri: Uri) = launchBackupOperation { context ->
+        RescueArchive.exportReadable(context, uri, database)
+        val message = context.getString(R.string.rescue_saved)
         publishImportMessage(message)
         NotificationHelper.notifyBackupResult(context, message)
     }
@@ -281,6 +313,16 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
     fun restoreFullRecovery() = launchBackupOperation { context ->
         restoreFull(context, fullBackupStore.readRecovery())
     }
+
+    fun restoreOlderRecovery() = launchBackupOperation { context ->
+        restoreFull(context, fullBackupStore.readOlderRecovery())
+    }
+
+    private fun backupDisplayName(context: Context, uri: Uri): String =
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull()?.take(200) ?: uri.lastPathSegment?.substringAfterLast('/')?.take(200) ?: "—"
 
     private fun launchBackupOperation(block: suspend (Context) -> Unit) {
         if (_backupBusy.value) return
@@ -298,6 +340,7 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
                 NotificationHelper.notifyBackupResult(context, message)
             } finally {
                 _hasFullRecovery.value = fullBackupStore.hasRecovery()
+                _hasOlderRecovery.value = fullBackupStore.hasOlderRecovery()
                 _backupBusy.value = false
             }
         }
@@ -522,31 +565,23 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
         val monthFormatter = DateTimeFormatter.ofPattern("MMM")
         val currentMonth = YearMonth.now()
         val lastMonth = currentMonth.minusMonths(1)
-        val dominantCurrency = dominantCurrency(subscriptions, fallbackCurrency)
-        val reportSubscriptions = subscriptions.filter { it.currency == dominantCurrency }
-        val reportHistory = renewalHistory.filter { it.currency == dominantCurrency }
-
-        fun totalFor(month: YearMonth): Double = reportHistory
-            .filter { YearMonth.from(LocalDate.parse(it.confirmedOn)) == month }
-            .sumOf { it.amountPaid }
-
-        val monthlyTrend = (5 downTo 0).map { offset ->
-            val month = currentMonth.minusMonths(offset.toLong())
-            ReportMonth(
-                label = month.format(monthFormatter),
-                amount = totalFor(month)
-            )
-        }
-
-        val categoryBreakdown = reportSubscriptions
-            .groupBy { it.category }
-            .map { (category, items) ->
-                CategorySpend(
-                    category = category,
-                    monthlyTotal = items.sumOf { it.monthlyPrice }
-                )
+        val byCurrency = subscriptions.groupBy { it.currency }
+        val historyByCurrency = renewalHistory.groupBy { it.currency }
+        val currencies = (byCurrency.keys + historyByCurrency.keys).ifEmpty { setOf(fallbackCurrency) }.sorted()
+        val reports = currencies.map { currency ->
+            val history = historyByCurrency[currency].orEmpty()
+            val dated = history.groupBy { runCatching { YearMonth.from(LocalDate.parse(it.confirmedOn)) }.getOrNull() }
+            fun totalFor(month: YearMonth) = dated[month].orEmpty().map { it.amountPaid }.safeMoneySum()
+            val months = (5 downTo 0).map { offset ->
+                val month = currentMonth.minusMonths(offset.toLong())
+                ReportMonth(month.format(monthFormatter), totalFor(month))
             }
-            .sortedByDescending { it.monthlyTotal }
+            val categories = byCurrency[currency].orEmpty().groupBy { it.category }.map { (category, items) ->
+                CategorySpend(category, recurringTotals(items).single().monthly)
+            }.sortedByDescending { it.monthlyTotal }
+            CurrencyReport(currency, currentMonth.format(monthFormatter), totalFor(currentMonth),
+                lastMonth.format(monthFormatter), totalFor(lastMonth), months, categories)
+        }
 
         val subscriptionLookup = subscriptions.associateBy { it.id }
         val lifetimeSpend = renewalHistory
@@ -559,28 +594,8 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
             }
             .sortedWith(compareBy<SubscriptionLifetimeSpend> { it.currency }.thenByDescending { it.totalPaid })
 
-        // Derive the "headline" currency from the user's actual subscriptions rather than hardcoding £.
-        return ReportUiState(
-            currentMonthLabel = currentMonth.format(monthFormatter),
-            currentMonthTotal = totalFor(currentMonth),
-            lastMonthLabel = lastMonth.format(monthFormatter),
-            lastMonthTotal = totalFor(lastMonth),
-            monthlyTrend = monthlyTrend,
-            categoryBreakdown = categoryBreakdown,
-            lifetimeSpend = lifetimeSpend,
-            dominantCurrency = dominantCurrency
-        )
+        return ReportUiState(reports, lifetimeSpend)
     }
-
-    private fun dominantCurrency(
-        subscriptions: List<Subscription>,
-        fallbackCurrency: String
-    ): String = subscriptions
-        .groupingBy { it.currency }
-        .eachCount()
-        .maxByOrNull { it.value }
-        ?.key
-        ?: fallbackCurrency
 
     private companion object {
         private const val TAG = "SubscriptionViewModel"

@@ -15,6 +15,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.outflow.data.OutflowDatabase
 import com.outflow.data.FullBackupStore
+import com.outflow.data.RescueArchive
 import androidx.compose.material3.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
@@ -43,6 +44,18 @@ import com.outflow.util.CrashHandler
 
 class MainActivity : ComponentActivity() {
     private var appReady = false
+    private var rescueMessage by mutableStateOf<Int?>(null)
+    private var rescueBusy by mutableStateOf(false)
+    private val rescueLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) lifecycleScope.launch {
+            rescueBusy = true
+            val result = withContext(Dispatchers.IO) {
+                runCatching { RescueArchive.exportUnreadable(applicationContext, uri) }
+            }
+            rescueBusy = false
+            rescueMessage = if (result.isSuccess) R.string.rescue_saved else R.string.full_backup_failed
+        }
+    }
     private val viewModel: SubscriptionViewModel by viewModels()
 
     private val requestPermissionLauncher = registerForActivityResult(
@@ -96,7 +109,13 @@ class MainActivity : ComponentActivity() {
                                 Spacer(Modifier.height(16.dp))
                                 Text(stringResource(R.string.database_open_failed_body))
                                 Spacer(Modifier.height(16.dp))
-                                Button(onClick = { recreate() }) { Text(stringResource(R.string.database_retry)) }
+                                Button(onClick = { recreate() }, enabled = !rescueBusy) { Text(stringResource(R.string.database_retry)) }
+                                Text(stringResource(R.string.rescue_hint), style = MaterialTheme.typography.bodySmall)
+                                Button(onClick = { rescueLauncher.launch("outflow-rescue.zip") }, enabled = !rescueBusy) {
+                                    Text(stringResource(R.string.rescue_export))
+                                }
+                                if (rescueBusy) CircularProgressIndicator()
+                                rescueMessage?.let { Text(stringResource(it)) }
                             }
                         }
                     }

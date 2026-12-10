@@ -72,6 +72,7 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val backupBusy by viewModel.backupBusy.collectAsState()
     val hasFullRecovery by viewModel.hasFullRecovery.collectAsState()
+    val hasOlderRecovery by viewModel.hasOlderRecovery.collectAsState()
     val backupFileName = stringResource(R.string.file_name_backup)
     var showSheet by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Subscription?>(null) }
@@ -121,6 +122,7 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
             backupFileName = backupFileName,
             hasPreImportBackup = uiState.hasPreImportBackup,
             hasFullRecovery = hasFullRecovery,
+            hasOlderRecovery = hasOlderRecovery,
             hasCrashLog = uiState.hasCrashLog,
             onDismiss = { showSettings = false },
             onDefaultCurrencyChange = viewModel::updateDefaultCurrency,
@@ -139,7 +141,9 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
             onImport = { uri -> showSettings = false; viewModel.importCsv(context, uri) },
             onFullExport = { uri -> showSettings = false; viewModel.exportFullBackup(uri) },
             onFullImport = { uri -> showSettings = false; viewModel.importFullBackup(uri) },
-            onFullRecovery = { showSettings = false; viewModel.restoreFullRecovery() }
+            onFullRecovery = { showSettings = false; viewModel.restoreFullRecovery() },
+            onRescueExport = { uri -> showSettings = false; viewModel.exportRescueArchive(uri) },
+            onOlderRecovery = { showSettings = false; viewModel.restoreOlderRecovery() }
         )
     }
 
@@ -337,14 +341,15 @@ fun HomeScreen(
                 item {
                     Spacer(Modifier.height(12.dp))
                     SpendingDashboard(
-                        monthly = uiState.monthlyTotal,
-                        yearly = uiState.yearlyTotal,
-                        subCount = totalCount,
-                        subscriptions = uiState.subscriptions + uiState.pendingRenewals,
-                        fallbackCurrency = uiState.settings.defaultCurrency,
+                        totals = uiState.recurringTotals,
+                        subCount = uiState.subscriptionCount,
                         themeSpec = themeSpec,
                         onClick = onOpenReports
                     )
+                    if (uiState.hasInvalidRecords) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.legacy_data_warning), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    }
                     Spacer(Modifier.height(28.dp))
 
                     if (uiState.pendingRenewals.isNotEmpty()) {
@@ -537,15 +542,11 @@ fun PendingRenewalCard(
 
 @Composable
 fun SpendingDashboard(
-    monthly: Double,
-    yearly: Double,
+    totals: List<com.outflow.data.RecurringTotal>,
     subCount: Int,
-    subscriptions: List<Subscription>,
-    fallbackCurrency: String,
     themeSpec: OutflowThemeSpec,
     onClick: () -> Unit
 ) {
-    val dominantCurrency = subscriptions.groupingBy { it.currency }.eachCount().maxByOrNull { it.value }?.key ?: fallbackCurrency
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -569,21 +570,12 @@ fun SpendingDashboard(
                 color = themeSpec.heroMutedTextColor
             )
             Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
+            totals.forEach { total ->
                 Text(
-                    dominantCurrency,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = themeSpec.heroMutedTextColor,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
-                Text(
-                    "%.2f".format(monthly),
-                    fontSize = 44.sp,
+                    currencyAmount(total.currency, total.monthly),
+                    fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
-                    color = themeSpec.heroTextColor,
-                    letterSpacing = (-1).sp,
-                    lineHeight = 44.sp
+                    color = themeSpec.heroTextColor
                 )
             }
             Spacer(Modifier.height(16.dp))
@@ -592,7 +584,10 @@ fun SpendingDashboard(
             Row(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.dashboard_yearly), fontSize = 10.sp, color = themeSpec.heroMutedTextColor)
-                    Text(currencyAmount(dominantCurrency, yearly, 0), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = themeSpec.heroTextColor)
+                    totals.forEach { total ->
+                        Text(currencyAmount(total.currency, total.yearly), fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold, color = themeSpec.heroTextColor)
+                    }
                 }
                 Box(
                     modifier = Modifier
@@ -651,7 +646,7 @@ fun SubscriptionCard(sub: Subscription, onClick: () -> Unit) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RenewalBadge(sub.daysUntilRenewal)
+                    if (sub.daysUntilRenewal == Long.MIN_VALUE) Text("—") else RenewalBadge(sub.daysUntilRenewal)
                     Text(sub.renewalDate, fontSize = 11.sp, color = colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                     if (sub.isTrial && !sub.trialEndsOn.isNullOrBlank()) {
                         TrialBadge(sub.trialEndsOn)
@@ -739,7 +734,7 @@ fun TrialBadge(trialEndsOn: String?) {
 }
 
 fun currencyAmount(currency: String, amount: Double, decimals: Int = 2): String =
-    if (decimals == 0) "$currency%.0f".format(amount) else "$currency%.2f".format(amount)
+    if (!amount.isFinite()) "$currency —" else currency + (if (decimals == 0) "%.0f" else "%.2f").format(amount)
 
 fun parseHexColor(hex: String): Color = try {
     Color(android.graphics.Color.parseColor(hex))

@@ -92,7 +92,7 @@ fun SubscriptionDetailSheet(
                 secondary = if (subscription.isTrial && !subscription.trialEndsOn.isNullOrBlank()) {
                     stringResource(R.string.details_paid_on_trial, subscription.trialEndsOn)
                 } else {
-                    if (subscription.daysUntilRenewal >= 0) {
+                    if (subscription.daysUntilRenewal == Long.MIN_VALUE) { "—" } else if (subscription.daysUntilRenewal >= 0) {
                         stringResource(R.string.badge_in_days, subscription.daysUntilRenewal)
                     } else {
                         stringResource(R.string.badge_expired)

@@ -59,6 +59,7 @@ fun SettingsSheet(
     backupFileName: String,
     hasPreImportBackup: Boolean,
     hasFullRecovery: Boolean,
+    hasOlderRecovery: Boolean,
     hasCrashLog: Boolean,
     onDismiss: () -> Unit,
     onDefaultCurrencyChange: (String) -> Unit,
@@ -77,7 +78,9 @@ fun SettingsSheet(
     onImport: (Uri) -> Unit,
     onFullExport: (Uri) -> Unit,
     onFullImport: (Uri) -> Unit,
-    onFullRecovery: () -> Unit
+    onFullRecovery: () -> Unit,
+    onRescueExport: (Uri) -> Unit,
+    onOlderRecovery: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val themeSpec = outflowThemeSpec()
@@ -111,6 +114,10 @@ fun SettingsSheet(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> uri?.let(onFullExport) }
 
+    val rescueLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri -> uri?.let(onRescueExport) }
+
     if (pendingRestoreKind != 0) {
         AlertDialog(
             onDismissRequest = { pendingRestoreKind = 0; pendingRestoreUri = null },
@@ -130,6 +137,7 @@ fun SettingsSheet(
                         2 -> uri?.let(onImport)
                         3 -> onFullRecovery()
                         4 -> onRestorePreImportBackup()
+                        5 -> onOlderRecovery()
                     }
                 }) { Text(stringResource(R.string.dialog_continue)) }
             },
@@ -434,6 +442,13 @@ fun SettingsSheet(
                     onClick = { pendingRestoreKind = 3 }
                 )
             }
+            if (hasOlderRecovery) {
+                DarkTappableField(
+                    value = stringResource(R.string.older_recovery),
+                    trailingIcon = {},
+                    onClick = { pendingRestoreKind = 5 }
+                )
+            }
             DarkTappableField(
                 value = stringResource(R.string.csv_backup_export),
                 trailingIcon = {},
@@ -451,6 +466,12 @@ fun SettingsSheet(
                     onClick = { pendingRestoreKind = 4 }
                 )
             }
+            Text(stringResource(R.string.rescue_hint), color = colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            DarkTappableField(
+                value = stringResource(R.string.rescue_export),
+                trailingIcon = {},
+                onClick = { rescueLauncher.launch("outflow-rescue.zip") }
+            )
             // Phase 6 — user-controlled weekly backup reminder, default off.
             DarkToggleRow(
                 label = stringResource(R.string.settings_backup_reminders),

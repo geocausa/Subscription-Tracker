@@ -58,4 +58,15 @@ class ReliabilityTest {
         assertThrows(IllegalArgumentException::class.java) { CsvManager.parseCsvRow(row.substringBeforeLast(','),19) }
     }
 
+    @Test fun allCurrenciesHaveIndependentRecurringTotals() {
+        val records = listOf(sample.copy(currency="£",price=0.1),sample.copy(currency="£",price=0.2),
+            sample.copy(currency="€",price=12.0,period=BillingPeriod.YEARLY))
+        val totals = recurringTotals(records).associateBy { it.currency }
+        assertEquals(2,totals.size)
+        assertEquals(0.3,totals.getValue("£").monthly,0.0)
+        assertEquals(3.6,totals.getValue("£").yearly,0.0)
+        assertEquals(1.0,totals.getValue("€").monthly,0.0)
+        assertEquals(12.0,totals.getValue("€").yearly,0.0)
+        assertTrue(recurringTotals(listOf(sample.copy(price=Double.POSITIVE_INFINITY))).single().monthly.isNaN())
+    }
 }

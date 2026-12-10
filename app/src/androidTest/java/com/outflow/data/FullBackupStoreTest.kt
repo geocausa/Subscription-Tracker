@@ -46,6 +46,8 @@ class FullBackupStoreTest {
             store.restore(store.readRecovery())
             assertEquals(initial, store.snapshot())
             assertEquals(replacement, store.readRecovery())
+            assertTrue(store.hasOlderRecovery())
+            assertEquals(initial, store.readOlderRecovery())
 
             // Invalid content must not mutate the database, settings or existing recovery.
             try {
@@ -75,6 +77,7 @@ class FullBackupStoreTest {
             prefs.replaceSettings(originalSettings)
             context.deleteSharedPreferences("full_backup_test_prefs")
             recovery.delete()
+            File(recovery.path + ".previous").delete()
             journal.delete()
             external.delete()
         }
@@ -88,6 +91,7 @@ class FullBackupStoreTest {
         val store = FullBackupStore(context, db, prefs, recovery, journal)
         try {
             recovery.delete()
+            File(recovery.path + ".previous").delete()
             journal.delete()
             val old = FullBackup(listOf(Subscription(id=1,name="Old",icon="*",colorHex="#123456",
                 price=1.0,period=BillingPeriod.MONTHLY,renewalDate="2027-01-31",reminderMinutes=0)),
@@ -115,6 +119,7 @@ class FullBackupStoreTest {
             db.close()
             context.deleteSharedPreferences("restore_journal_test_prefs")
             recovery.delete()
+            File(recovery.path + ".previous").delete()
             journal.delete()
         }
     }

@@ -209,4 +209,11 @@
     <string name="database_open_failed">Impossibile aprire il database</string>
     <string name="database_open_failed_body">I file del database esistenti sono stati conservati. Non disinstallare l’app e non cancellare i dati. Libera spazio se necessario e riprova.</string>
     <string name="database_retry">Riprova</string>
+    <string name="legacy_data_warning">Alcuni vecchi record contengono valori non validi. Esporta un archivio di recupero prima di correggerli. I totali non disponibili sono indicati da un trattino.</string>
+    <string name="rescue_export">Esporta archivio di recupero (ZIP)</string>
+    <string name="rescue_hint">Solo per il recupero manuale. Questo archivio non cifrato conserva i dati grezzi, inclusi i record non validi. Non è un normale backup. Conservalo in un luogo sicuro.</string>
+    <string name="rescue_saved">Archivio di recupero salvato.</string>
+    <string name="csv_backup_saved_count">Backup CSV salvato: %1$d abbonamenti — %2$s</string>
+    <string name="full_backup_saved_count">Backup completo salvato: %1$d abbonamenti, %2$d pagamenti — %3$s</string>
+    <string name="older_recovery">Ripristina copia di recupero precedente</string>
 </resources>

@@ -135,7 +135,7 @@ fun AddEditSheet(
 
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = LocalDate.parse(renewalDate)
+            initialSelectedDateMillis = runCatching { LocalDate.parse(renewalDate) }.getOrDefault(LocalDate.now())
                 .atStartOfDay(ZoneOffset.UTC)
                 .toInstant()
                 .toEpochMilli()
@@ -190,7 +190,7 @@ fun AddEditSheet(
 
     if (showTrialDatePicker) {
         val trialDatePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = LocalDate.parse(trialEndsOn)
+            initialSelectedDateMillis = runCatching { LocalDate.parse(trialEndsOn) }.getOrDefault(LocalDate.now())
                 .atStartOfDay(ZoneOffset.UTC)
                 .toInstant()
                 .toEpochMilli()
@@ -482,7 +482,8 @@ fun AddEditSheet(
             )
 
             val nameValid = selectedPreset != null || SubscriptionValidation.validName(customName.trim())
-            val priceValid = priceText.toDoubleOrNull()?.let(SubscriptionValidation::validMoney) == true
+            val priceValid = priceText.toDoubleOrNull()?.let(SubscriptionValidation::validMoney) == true &&
+                runCatching { SubscriptionValidation.date(renewalDate); if (isTrial) SubscriptionValidation.date(trialEndsOn) }.isSuccess
 
             Box(
                 modifier = Modifier

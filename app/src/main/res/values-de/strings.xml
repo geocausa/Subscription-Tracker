@@ -209,4 +209,11 @@
     <string name="database_open_failed">Datenbank kann nicht geöffnet werden</string>
     <string name="database_open_failed_body">Deine vorhandenen Datenbankdateien wurden erhalten. Deinstalliere die App nicht und lösche keine App-Daten. Gib bei Bedarf Speicher frei und versuche es erneut.</string>
     <string name="database_retry">Erneut versuchen</string>
+    <string name="legacy_data_warning">Einige ältere Einträge enthalten ungültige Werte. Exportiere vor der Korrektur ein Rettungsarchiv. Nicht verfügbare Summen werden als Strich angezeigt.</string>
+    <string name="rescue_export">Rettungsarchiv exportieren (ZIP)</string>
+    <string name="rescue_hint">Nur zur manuellen Rettung. Dieses unverschlüsselte Archiv enthält Rohdaten, auch ungültige Einträge. Es ist keine normale Sicherung. Bewahre es sicher auf.</string>
+    <string name="rescue_saved">Rettungsarchiv gespeichert.</string>
+    <string name="csv_backup_saved_count">CSV-Sicherung gespeichert: %1$d Abos — %2$s</string>
+    <string name="full_backup_saved_count">Vollständige Sicherung gespeichert: %1$d Abos, %2$d Zahlungen — %3$s</string>
+    <string name="older_recovery">Vorherige Wiederherstellungskopie laden</string>
 </resources>

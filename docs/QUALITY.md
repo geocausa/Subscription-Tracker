@@ -28,3 +28,10 @@ Audit baseline: v1.1 (10 December 2026). No production release is published with
 3. Verify package, version, certificate, permissions and SHA-256; retain signed artifact, test evidence, mapping and dependency inventory.
 4. Tag tested source, upload to GitHub draft, verify remote digest, publish and independently download/re-hash. Keep previous releases.
 5. Close relevant issues with release link and limitations.
+
+## Reliability milestone 2
+- Dashboard estimates are grouped by stored currency, independent of search, and use decimal intermediate sums. Reports include all currencies found in subscriptions or history. No currency conversion is performed. Existing trial/paid-by-others treatment remains a projected contract cost, not a claim of actual payment.
+- Normal backups retain strict validation. For legacy invalid records, Settings offers a private unencrypted rescue ZIP containing typed SQLite table rows and preferences. When the database cannot open, the failure screen offers best-effort raw database and recovery-file export without deleting anything. These archives are not normal import files and may require expert manual recovery.
+- Two local recovery generations are retained. Rotation validates the older copy before overwriting; failures abort the destructive operation. External backups are still required.
+- Backup notifications include the provider display filename where available and record counts. A document provider may not expose its storage path.
+- CI now provisions Android SDK explicitly with pinned actions; external pull requests run on GitHub-hosted hardware, not the signing machine.

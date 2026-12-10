@@ -209,4 +209,11 @@
     <string name="database_open_failed">Cannot open database</string>
     <string name="database_open_failed_body">Your existing database files have been retained. Do not uninstall or clear app storage. Free some space if needed and retry.</string>
     <string name="database_retry">Retry</string>
+    <string name="legacy_data_warning">Some older records contain invalid values. Export a rescue archive before correcting them. Unavailable totals are shown as a dash.</string>
+    <string name="rescue_export">Export rescue archive (ZIP)</string>
+    <string name="rescue_hint">For manual recovery only. This unencrypted archive preserves raw data, including invalid records. It is not a normal restore file. Keep it private.</string>
+    <string name="rescue_saved">Rescue archive saved.</string>
+    <string name="csv_backup_saved_count">CSV backup saved: %1$d subscriptions — %2$s</string>
+    <string name="full_backup_saved_count">Full backup saved: %1$d subscriptions, %2$d payments — %3$s</string>
+    <string name="older_recovery">Restore previous recovery copy</string>
 </resources>

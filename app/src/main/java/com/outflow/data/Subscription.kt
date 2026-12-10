@@ -37,7 +37,7 @@ data class Subscription(
         get() = if (period == BillingPeriod.YEARLY) price else price * 12.0
 
     val daysUntilRenewal: Long
-        get() = ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(renewalDate))
+        get() = runCatching { ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(renewalDate)) }.getOrDefault(Long.MIN_VALUE)
 
     fun nextRenewalAfter(date: String, today: LocalDate = LocalDate.now()): String {
         val base = LocalDate.parse(date)
