@@ -19,8 +19,17 @@ def call(*args):
 def shell(*args):return call("shell",*args)
 def nodes():
     path="/sdcard/outflow-fold-test.xml"
-    shell("uiautomator","dump",path)
-    return list(ET.fromstring(shell("cat",path)).iter("node"))
+    for _ in range(6):
+        shell("rm","-f",path)
+        try:
+            shell("uiautomator","dump",path)
+            tree=ET.fromstring(shell("cat",path))
+            if list(tree.iter("node")):
+                return list(tree.iter("node"))
+        except (subprocess.CalledProcessError,subprocess.TimeoutExpired,ET.ParseError):
+            pass
+        time.sleep(2)
+    raise AssertionError("No fresh Android UI hierarchy after retries")
 def lookup(label,desc=False):
     for _ in range(5):
         item=next((n for n in nodes() if n.get("content-desc" if desc else "text")==label),None)
@@ -66,7 +75,12 @@ try:
     close_and_launch()
     if any(n.get("text")=="Skip" for n in nodes()):tap(lookup("Skip"))
     tap(lookup("Add subscription",True))
-    tap(next(n for n in nodes() if n.get("class")=="android.widget.EditText"))
+    for _ in range(6):
+        field=next((n for n in nodes() if n.get("class")=="android.widget.EditText"),None)
+        if field is not None:break
+        time.sleep(2)
+    else:raise AssertionError("Editor input did not appear")
+    tap(field)
     shell("input","text","FoldableDraft")
     time.sleep(2)
     assert_draft()

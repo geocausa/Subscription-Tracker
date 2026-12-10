@@ -13,8 +13,17 @@ def shell(*args):
     return subprocess.check_output(ADB + ["shell", *args], text=True, timeout=40).strip()
 def nodes():
     path = "/sdcard/outflow-editor-test.xml"
-    shell("uiautomator", "dump", path)
-    return list(ET.fromstring(shell("cat", path)).iter("node"))
+    for _ in range(6):
+        shell("rm","-f",path)
+        try:
+            shell("uiautomator","dump",path)
+            tree=ET.fromstring(shell("cat",path))
+            if list(tree.iter("node")):
+                return list(tree.iter("node"))
+        except (subprocess.CalledProcessError,subprocess.TimeoutExpired,ET.ParseError):
+            pass
+        time.sleep(2)
+    raise AssertionError("No fresh Android UI hierarchy after retries")
 def tap(n):
     x,y,X,Y = map(int,re.findall(r"\d+", n.get("bounds")))
     shell("input","tap",str((x+X)//2),str((y+Y)//2))
@@ -53,7 +62,12 @@ try:
     time.sleep(2)
     if any(n.get("text")=="Skip" for n in nodes()):tap(lookup("Skip"))
     tap(lookup("Add subscription",True))
-    tap(next(n for n in nodes() if n.get("class")=="android.widget.EditText"))
+    for _ in range(6):
+        field=next((n for n in nodes() if n.get("class")=="android.widget.EditText"),None)
+        if field is not None:break
+        time.sleep(2)
+    else:raise AssertionError("Editor input did not appear")
+    tap(field)
     shell("input","text","RotationDraft")
     time.sleep(2)
     assert has_draft(),"Draft not entered before rotation"
