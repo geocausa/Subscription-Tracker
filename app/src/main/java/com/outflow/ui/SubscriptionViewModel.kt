@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
 import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
@@ -118,6 +121,15 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
     }
     private val preferences = PreferenceManager(app)
     private val fullBackupStore by lazy { FullBackupStore(app, database, preferences) }
+    internal var editorDraft by mutableStateOf<SubscriptionDraft?>(null)
+        private set
+
+    internal fun openEditor(existing: Subscription?) {
+        editorDraft = SubscriptionDraft(existing, settings.value)
+    }
+
+    internal fun closeEditor() { editorDraft = null }
+
     private val mutationLock = Mutex()
     private val _backupBusy = MutableStateFlow(false)
     val backupBusy: StateFlow<Boolean> = _backupBusy

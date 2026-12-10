@@ -43,7 +43,6 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -83,11 +82,32 @@ fun defaultRenewalDate(period: BillingPeriod): String = when (period) {
     BillingPeriod.YEARLY -> LocalDate.now().plusYears(1).toString()
 }
 
+/** Activity ViewModel-owned draft: survives rotation and fold/unfold without a large saved-state Bundle. */
+internal class SubscriptionDraft(val existing: Subscription?, settings: AppSettings) {
+    private val initialPreset = SubscriptionNormalization.presets.firstOrNull { it.id == existing?.presetId }
+    val presetId = mutableStateOf(initialPreset?.id)
+    val customName = mutableStateOf(if (existing != null && initialPreset == null) existing.name else "")
+    val notes = mutableStateOf(existing?.notes.orEmpty())
+    val priceText = mutableStateOf(existing?.price?.toString() ?: "")
+    val period = mutableStateOf(existing?.period ?: BillingPeriod.MONTHLY)
+    val renewalDate = mutableStateOf(existing?.renewalDate ?: defaultRenewalDate(period.value))
+    val reminderMinutes = mutableIntStateOf(existing?.reminderMinutes ?: settings.defaultReminderMinutes)
+    val reminderHour = mutableIntStateOf(existing?.reminderHour ?: settings.defaultReminderHour)
+    val reminderMinute = mutableIntStateOf(existing?.reminderMinute ?: settings.defaultReminderMinute)
+    val useVibration = mutableStateOf(existing?.useVibration ?: true)
+    val useSound = mutableStateOf(existing?.useSound ?: true)
+    val currency = mutableStateOf(existing?.currency ?: settings.defaultCurrency)
+    val isTrial = mutableStateOf(existing?.isTrial ?: false)
+    val trialEndsOn = mutableStateOf(existing?.trialEndsOn ?: LocalDate.now().plusDays(7).toString())
+    val category = mutableStateOf(existing?.category?.let(Category::fromStorage)
+        ?: initialPreset?.defaultCategory ?: Category.OTHER)
+    val userPickedDate = mutableStateOf(existing != null)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddEditSheet(
-    existing: Subscription?,
-    settings: AppSettings,
+internal fun AddEditSheet(
+    draft: SubscriptionDraft,
     onSave: (Subscription) -> Unit,
     onDelete: ((Subscription) -> Unit)?,
     onDismiss: () -> Unit
@@ -96,42 +116,28 @@ fun AddEditSheet(
     val themeSpec = outflowThemeSpec()
     val categories = categoryOptions()
     val presets = presetServices()
-    val initialPreset = presetForId(existing?.presetId, presets)
-    var selectedPreset by remember { mutableStateOf(initialPreset) }
-    var customName by remember {
-        mutableStateOf(
-            if (existing != null && initialPreset == null) existing.name else ""
-        )
-    }
-    var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
-    var priceText by remember { mutableStateOf(existing?.price?.toString() ?: "") }
-    var period by remember { mutableStateOf(existing?.period ?: BillingPeriod.MONTHLY) }
-    var renewalDate by remember { mutableStateOf(existing?.renewalDate ?: defaultRenewalDate(period)) }
-    var reminderMinutes by remember { mutableIntStateOf(existing?.reminderMinutes ?: settings.defaultReminderMinutes) }
-    var reminderHour by remember { mutableIntStateOf(existing?.reminderHour ?: settings.defaultReminderHour) }
-    var reminderMinute by remember { mutableIntStateOf(existing?.reminderMinute ?: settings.defaultReminderMinute) }
-    var useVibration by remember { mutableStateOf(existing?.useVibration ?: true) }
-    var useSound by remember { mutableStateOf(existing?.useSound ?: true) }
-    var currency by remember { mutableStateOf(existing?.currency ?: settings.defaultCurrency) }
-    var isTrial by remember { mutableStateOf(existing?.isTrial ?: false) }
-    var trialEndsOn by remember { mutableStateOf(existing?.trialEndsOn ?: LocalDate.now().plusDays(7).toString()) }
-    var category by remember {
-        mutableStateOf(
-            existing?.category?.let(Category::fromStorage)
-                ?: selectedPreset?.defaultCategory
-                ?: categories.last()
-        )
-    }
+    val existing = draft.existing
+    var selectedPresetId by draft.presetId
+    val selectedPreset = presetForId(selectedPresetId, presets)
+    var customName by draft.customName
+    var notes by draft.notes
+    var priceText by draft.priceText
+    var period by draft.period
+    var renewalDate by draft.renewalDate
+    var reminderMinutes by draft.reminderMinutes
+    var reminderHour by draft.reminderHour
+    var reminderMinute by draft.reminderMinute
+    var useVibration by draft.useVibration
+    var useSound by draft.useSound
+    var currency by draft.currency
+    var isTrial by draft.isTrial
+    var trialEndsOn by draft.trialEndsOn
+    var category by draft.category
+    var userPickedDate by draft.userPickedDate
     var showDatePicker by remember { mutableStateOf(false) }
     var showTrialDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
-    var userPickedDate by remember { mutableStateOf(existing != null) }
 
-    LaunchedEffect(period) {
-        if (existing == null && !userPickedDate) {
-            renewalDate = defaultRenewalDate(period)
-        }
-    }
 
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(
@@ -300,9 +306,10 @@ fun AddEditSheet(
                         colors = MenuDefaults.itemColors(textColor = colorScheme.onSurface),
                         text = { Text("${preset.icon}  ${preset.displayName}") },
                         onClick = {
-                            selectedPreset = preset
+                            selectedPresetId = preset.id
                             priceText = preset.defaultPrice.toString()
                             period = preset.defaultPeriod
+                            if (existing == null && !userPickedDate) renewalDate = defaultRenewalDate(period)
                             category = preset.defaultCategory
                             presetExpanded = false
                         }
@@ -312,7 +319,7 @@ fun AddEditSheet(
                     colors = MenuDefaults.itemColors(textColor = colorScheme.onSurfaceVariant),
                     text = { Text(stringResource(R.string.field_custom_option)) },
                     onClick = {
-                        selectedPreset = null
+                        selectedPresetId = null
                         customName = ""
                         presetExpanded = false
                     }
@@ -385,6 +392,7 @@ fun AddEditSheet(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.period_monthly)) },
                             onClick = {
+                                if (period != BillingPeriod.MONTHLY && existing == null && !userPickedDate) renewalDate = defaultRenewalDate(BillingPeriod.MONTHLY)
                                 period = BillingPeriod.MONTHLY
                                 periodExpanded = false
                             }
@@ -392,6 +400,7 @@ fun AddEditSheet(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.period_yearly)) },
                             onClick = {
+                                if (period != BillingPeriod.YEARLY && existing == null && !userPickedDate) renewalDate = defaultRenewalDate(BillingPeriod.YEARLY)
                                 period = BillingPeriod.YEARLY
                                 periodExpanded = false
                             }

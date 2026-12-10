@@ -74,18 +74,14 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
     val hasFullRecovery by viewModel.hasFullRecovery.collectAsState()
     val hasOlderRecovery by viewModel.hasOlderRecovery.collectAsState()
     val backupFileName = stringResource(R.string.file_name_backup)
-    var showSheet by remember { mutableStateOf(false) }
-    var editTarget by remember { mutableStateOf<Subscription?>(null) }
+
     var detailTarget by remember { mutableStateOf<Subscription?>(null) }
-    var showSettings by remember { mutableStateOf(false) }
-    var showReports by remember { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showReports by rememberSaveable { mutableStateOf(false) }
 
     HomeScreen(
         uiState = uiState,
-        onAdd = {
-            editTarget = null
-            showSheet = true
-        },
+        onAdd = { viewModel.openEditor(null) },
         onOpenDetails = { detailTarget = it },
         onRenew = viewModel::renewSubscription,
         onDelete = viewModel::deleteSubscription,
@@ -96,23 +92,22 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
         onOpenReports = { showReports = true }
     )
 
-    if (showSheet) {
+    viewModel.editorDraft?.let { draft ->
         AddEditSheet(
-            existing = editTarget,
-            settings = uiState.settings,
+            draft = draft,
             onSave = { subscription ->
                 if (subscription.id == 0L) {
                     viewModel.addSubscription(subscription)
                 } else {
                     viewModel.updateSubscription(subscription)
                 }
-                showSheet = false
+                viewModel.closeEditor()
             },
             onDelete = { subscription ->
                 viewModel.deleteSubscription(subscription)
-                showSheet = false
+                viewModel.closeEditor()
             },
-            onDismiss = { showSheet = false }
+            onDismiss = viewModel::closeEditor
         )
     }
 
@@ -164,9 +159,8 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
             subscription = subscription,
             history = uiState.renewalHistory.filter { it.subscriptionId == subscription.id },
             onEdit = {
-                editTarget = subscription
                 detailTarget = null
-                showSheet = true
+                viewModel.openEditor(subscription)
             },
             onDismiss = { detailTarget = null }
         )
