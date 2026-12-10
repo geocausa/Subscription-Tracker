@@ -67,6 +67,25 @@ object NotificationHelper {
     internal fun recordDelivery(context: Context, plan: ReminderPlan): Boolean =
         ledger(context).edit().putString(plan.name, plan.deliveryKey).commit()
 
+    // Only immutable PendingIntents created by this app carry this private capability.
+    // A launcher intent containing a guessed subscription ID must not change the UI state.
+    @Synchronized
+    internal fun reminderTapToken(context: Context): String {
+        val prefs = context.getSharedPreferences("outflow_reminder_tap", Context.MODE_PRIVATE)
+        return prefs.getString("token", null) ?: java.util.UUID.randomUUID().toString().also {
+            check(prefs.edit().putString("token", it).commit()) { "Cannot persist reminder tap token" }
+        }
+    }
+
+    internal fun acceptsReminderTap(context: Context, token: String?, subscription: Subscription): Boolean {
+        if (token == null) return false
+        val expected = context.getSharedPreferences("outflow_reminder_tap", Context.MODE_PRIVATE)
+            .getString("token", null) ?: return false
+        if (!java.security.MessageDigest.isEqual(expected.toByteArray(), token.toByteArray())) return false
+        val current = plan(subscription, false) ?: return false
+        return !current.trigger.isAfter(Instant.now()) && delivered(context, current)
+    }
+
     private fun plan(subscription: Subscription, trial: Boolean) =
         ReminderPlan.forSubscription(subscription, trial, ZoneId.systemDefault(), Instant.now())
 

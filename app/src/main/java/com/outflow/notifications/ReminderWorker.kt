@@ -32,6 +32,7 @@ class ReminderWorker(
         const val KEY_IS_TRIAL = "is_trial"
         const val KEY_PLAN = "plan"
         const val EXTRA_NOTIFIED_SUB_ID = "notified_sub_id"
+        const val EXTRA_REMINDER_TAP_TOKEN = "reminder_tap_token"
     }
 
     override suspend fun doWork(): Result {
@@ -69,6 +70,7 @@ class ReminderWorker(
             data = Uri.parse("outflow://reminder/$tag")
             if (!isTrial) {
                 putExtra(EXTRA_NOTIFIED_SUB_ID, id)
+                putExtra(EXTRA_REMINDER_TAP_TOKEN, NotificationHelper.reminderTapToken(context))
             }
         }
 

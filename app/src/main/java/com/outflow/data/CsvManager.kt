@@ -20,7 +20,9 @@ object CsvManager {
     private const val PreImportBackupFileName = "pre_import_backup.csv"
 
     fun export(context: Context, subscriptions: List<Subscription>): Uri {
-        val file = File(context.cacheDir, context.getString(R.string.file_name_backup))
+        val directory = File(context.cacheDir, "exports")
+        check(directory.isDirectory || directory.mkdirs()) { "Cannot create export directory" }
+        val file = File(directory, context.getString(R.string.file_name_backup))
         writeCsvFile(file, subscriptions)
 
         return FileProvider.getUriForFile(

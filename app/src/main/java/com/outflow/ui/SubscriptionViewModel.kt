@@ -213,8 +213,14 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
         )
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(settings = preferences.getSettings()))
 
-    fun markNotified(subscriptionId: Long) {
-        notifiedIds.value = notifiedIds.value + subscriptionId
+    fun markNotified(subscriptionId: Long, token: String) = viewModelScope.launch {
+        mutationLock.withLock {
+            val accepted = withContext(Dispatchers.IO) {
+                val subscription = database.subscriptionDao().getById(subscriptionId) ?: return@withContext false
+                NotificationHelper.acceptsReminderTap(getApplication(), token, subscription)
+            }
+            if (accepted) notifiedIds.value = notifiedIds.value + subscriptionId
+        }
     }
 
     fun dismissPending(subscriptionId: Long) {

@@ -143,10 +143,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        val notifiedId = intent.getLongExtra(ReminderWorker.EXTRA_NOTIFIED_SUB_ID, -1L)
-        if (notifiedId != -1L) {
-            viewModel.markNotified(notifiedId)
-        }
+        consumeReminderTap(intent)
 
         // Read onboarding state from SharedPreferences synchronously on the main
         // thread BEFORE first composition, so we render the correct screen on
@@ -199,13 +196,19 @@ class MainActivity : ComponentActivity() {
         if (appReady) NotificationHelper.requestReconciliation(this)
     }
 
+    private fun consumeReminderTap(intent: Intent) {
+        val id = runCatching { intent.getLongExtra(ReminderWorker.EXTRA_NOTIFIED_SUB_ID, -1L) }.getOrDefault(-1L)
+        val token = runCatching { intent.getStringExtra(ReminderWorker.EXTRA_REMINDER_TAP_TOKEN) }.getOrNull()
+        // Consume once: recreating an Activity must not undo a user's dismissal.
+        intent.removeExtra(ReminderWorker.EXTRA_NOTIFIED_SUB_ID)
+        intent.removeExtra(ReminderWorker.EXTRA_REMINDER_TAP_TOKEN)
+        if (id > 0 && token != null) viewModel.markNotified(id, token)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (!appReady) return
-        val notifiedId = intent.getLongExtra(ReminderWorker.EXTRA_NOTIFIED_SUB_ID, -1L)
-        if (notifiedId != -1L) {
-            viewModel.markNotified(notifiedId)
-        }
+        consumeReminderTap(intent)
     }
 }
