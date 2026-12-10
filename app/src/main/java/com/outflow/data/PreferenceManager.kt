@@ -57,9 +57,9 @@ enum class VibrationPattern(val storageValue: String, val timings: LongArray) {
     }
 }
 
-class PreferenceManager(context: Context) {
+class PreferenceManager(context: Context, preferenceFile: String = "outflow_prefs") {
     private val prefs: SharedPreferences =
-        context.getSharedPreferences("outflow_prefs", Context.MODE_PRIVATE)
+        context.getSharedPreferences(preferenceFile, Context.MODE_PRIVATE)
 
     companion object {
         private const val KEY_DEFAULT_CURRENCY = "default_currency"
@@ -90,6 +90,21 @@ class PreferenceManager(context: Context) {
         lastBackupAt = prefs.getString(KEY_LAST_BACKUP_AT, null),
         backupRemindersEnabled = prefs.getBoolean(KEY_BACKUP_REMINDERS_ENABLED, false)
     )
+
+    /** One synchronous preference commit; caller can detect a failed write. */
+    internal fun replaceSettings(value: AppSettings): Boolean = prefs.edit()
+        .putString(KEY_DEFAULT_CURRENCY, value.defaultCurrency)
+        .putInt(KEY_DEFAULT_REMINDER, value.defaultReminderMinutes)
+        .putInt(KEY_DEFAULT_REMINDER_HOUR, value.defaultReminderHour)
+        .putInt(KEY_DEFAULT_REMINDER_MINUTE, value.defaultReminderMinute)
+        .putString(KEY_RINGTONE_URI, value.ringtoneUri)
+        .putString(KEY_VIBRATION_PATTERN, value.vibrationPattern.storageValue)
+        .putString(KEY_THEME, value.appTheme.storageValue)
+        .putString(KEY_LANGUAGE, value.language.storageValue)
+        .putBoolean(KEY_ONBOARDING_COMPLETED, value.onboardingCompleted)
+        .putString(KEY_LAST_BACKUP_AT, value.lastBackupAt)
+        .putBoolean(KEY_BACKUP_REMINDERS_ENABLED, value.backupRemindersEnabled)
+        .commit()
 
     fun setDefaultCurrency(value: String) {
         prefs.edit { putString(KEY_DEFAULT_CURRENCY, value) }

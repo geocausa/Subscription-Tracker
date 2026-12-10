@@ -27,7 +27,8 @@ data class Subscription(
     val trialEndsOn: String? = null,
     val isPaidByOthers: Boolean = false,
     val presetId: String? = null,
-    val billingDay: Int? = null
+    val billingDay: Int? = null,
+    val notes: String? = null
 ) {
     val monthlyPrice: Double
         get() = if (period == BillingPeriod.YEARLY) price / 12.0 else price

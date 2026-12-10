@@ -185,4 +185,21 @@
     <string name="preset_playstation_plus">PlayStation Plus</string>
     <string name="preset_xbox_game_pass">Xbox Game Pass</string>
     <string name="preset_chatgpt_plus">ChatGPT Plus</string>
+    <string name="field_notes_optional">Note (facoltative)</string>
+    <string name="field_notes_hint">Aggiungi una nota</string>
+    <string name="details_notes">Note</string>
+    <string name="full_backup_hint">I backup completi includono abbonamenti, cronologia dei pagamenti e impostazioni. Conserva il file JSON in privato: non è cifrato.</string>
+    <string name="full_backup_export">Esporta backup completo (JSON)</string>
+    <string name="full_backup_import">Ripristina backup completo (JSON)</string>
+    <string name="full_backup_recovery">Ripristina ultima copia di recupero</string>
+    <string name="csv_backup_export">Esporta abbonamenti (CSV)</string>
+    <string name="csv_backup_import">Importa abbonamenti (CSV)</string>
+    <string name="full_backup_confirm_title">Sostituire i dati attuali?</string>
+    <string name="full_backup_confirm_body">Abbonamenti, pagamenti e impostazioni verranno sostituiti. Prima verrà salvata una copia di recupero.</string>
+    <string name="csv_restore_warning">Il CSV ripristina solo gli abbonamenti e sostituisce gli abbonamenti e la cronologia attuali. Prima verrà salvata una copia completa.</string>
+    <string name="full_backup_working">Elaborazione backup…</string>
+    <string name="full_backup_saved">Backup completo salvato.</string>
+    <string name="full_backup_failed">Operazione non riuscita. Controlla il file e lo spazio disponibile.</string>
+    <string name="full_backup_restored">Ripristinati %1$d abbonamenti e %2$d pagamenti.</string>
+    <string name="full_backup_restored_reminder_warning">Ripristinati %1$d abbonamenti e %2$d pagamenti. Alcuni promemoria non sono stati programmati.</string>
 </resources>

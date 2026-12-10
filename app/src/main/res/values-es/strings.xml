@@ -185,4 +185,21 @@
     <string name="report_lifetime_spend">Gasto total por suscripcion</string>
     <string name="report_empty_history">El historial empieza cuando confirmas renovaciones. Las suscripciones importadas y nuevas no se mostraran aqui.</string>
     <string name="report_monthly_equivalent">%1$s/mes</string>
+    <string name="field_notes_optional">Notas (opcional)</string>
+    <string name="field_notes_hint">Añadir una nota</string>
+    <string name="details_notes">Notas</string>
+    <string name="full_backup_hint">Las copias completas incluyen suscripciones, historial de pagos y ajustes. Guarda el archivo JSON en privado; no está cifrado.</string>
+    <string name="full_backup_export">Exportar copia completa (JSON)</string>
+    <string name="full_backup_import">Restaurar copia completa (JSON)</string>
+    <string name="full_backup_recovery">Restaurar última copia de recuperación</string>
+    <string name="csv_backup_export">Exportar suscripciones (CSV)</string>
+    <string name="csv_backup_import">Importar suscripciones (CSV)</string>
+    <string name="full_backup_confirm_title">¿Reemplazar los datos actuales?</string>
+    <string name="full_backup_confirm_body">Se reemplazarán las suscripciones, el historial de pagos y los ajustes. Primero se guardará una copia de recuperación.</string>
+    <string name="csv_restore_warning">CSV solo restaura suscripciones y reemplaza las suscripciones y el historial actuales. Primero se guardará una copia completa.</string>
+    <string name="full_backup_working">Procesando copia…</string>
+    <string name="full_backup_saved">Copia completa guardada.</string>
+    <string name="full_backup_failed">Error de copia. Comprueba el archivo y el espacio disponible.</string>
+    <string name="full_backup_restored">Se restauraron %1$d suscripciones y %2$d pagos.</string>
+    <string name="full_backup_restored_reminder_warning">Se restauraron %1$d suscripciones y %2$d pagos. No se pudieron programar algunos recordatorios.</string>
 </resources>

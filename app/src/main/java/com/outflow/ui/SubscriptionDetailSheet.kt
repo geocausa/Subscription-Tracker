@@ -122,6 +122,25 @@ fun SubscriptionDetailSheet(
                 )
             }
 
+            subscription.notes?.takeIf { it.isNotBlank() }?.let { notes ->
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .border(1.dp, themeSpec.panelBorder, RoundedCornerShape(16.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.details_notes),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                    Text(notes, color = colorScheme.onSurface, fontSize = 15.sp)
+                }
+            }
+
             Text(
                 text = stringResource(R.string.details_renewal_history),
                 fontSize = 11.sp,

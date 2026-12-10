@@ -70,6 +70,8 @@ private val WarnText = Color(0xFFFB923C)
 fun OutflowApp(viewModel: SubscriptionViewModel) {
     val uiState by viewModel.uiState.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val backupBusy by viewModel.backupBusy.collectAsState()
+    val hasFullRecovery by viewModel.hasFullRecovery.collectAsState()
     val backupFileName = stringResource(R.string.file_name_backup)
     var showSheet by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Subscription?>(null) }
@@ -118,6 +120,7 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
             settings = uiState.settings,
             backupFileName = backupFileName,
             hasPreImportBackup = uiState.hasPreImportBackup,
+            hasFullRecovery = hasFullRecovery,
             hasCrashLog = uiState.hasCrashLog,
             onDismiss = { showSettings = false },
             onDefaultCurrencyChange = viewModel::updateDefaultCurrency,
@@ -130,10 +133,25 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
             onBackupRemindersEnabledChange = viewModel::updateBackupRemindersEnabled,
             onShareCrashLog = { viewModel.shareLastCrashLog(context) },
             onClearCrashLogs = viewModel::clearCrashLogs,
-            onRestorePreImportBackup = viewModel::restoreLastPreImportBackup,
+            onRestorePreImportBackup = { showSettings = false; viewModel.restoreLastPreImportBackup() },
             onResetDatabase = viewModel::resetDatabase,
             onExport = { uri -> viewModel.exportCsvToUri(context, uri) },
-            onImport = { uri -> viewModel.importCsv(context, uri) }
+            onImport = { uri -> showSettings = false; viewModel.importCsv(context, uri) },
+            onFullExport = { uri -> showSettings = false; viewModel.exportFullBackup(uri) },
+            onFullImport = { uri -> showSettings = false; viewModel.importFullBackup(uri) },
+            onFullRecovery = { showSettings = false; viewModel.restoreFullRecovery() }
+        )
+    }
+
+    if (backupBusy) {
+        AlertDialog(
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = false, dismissOnClickOutside = false
+            ),
+            title = { Text(stringResource(R.string.full_backup_working)) },
+            text = { androidx.compose.material3.CircularProgressIndicator() },
+            confirmButton = {}
         )
     }
 

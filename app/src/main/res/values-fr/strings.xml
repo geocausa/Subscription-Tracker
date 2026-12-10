@@ -185,4 +185,21 @@
     <string name="preset_playstation_plus">PlayStation Plus</string>
     <string name="preset_xbox_game_pass">Xbox Game Pass</string>
     <string name="preset_chatgpt_plus">ChatGPT Plus</string>
+    <string name="field_notes_optional">Notes (facultatif)</string>
+    <string name="field_notes_hint">Ajouter une note</string>
+    <string name="details_notes">Notes</string>
+    <string name="full_backup_hint">Les sauvegardes complètes incluent les abonnements, les paiements et les réglages. Gardez le fichier JSON privé : il est non chiffré.</string>
+    <string name="full_backup_export">Exporter la sauvegarde complète (JSON)</string>
+    <string name="full_backup_import">Restaurer la sauvegarde complète (JSON)</string>
+    <string name="full_backup_recovery">Restaurer la dernière copie de récupération</string>
+    <string name="csv_backup_export">Exporter les abonnements (CSV)</string>
+    <string name="csv_backup_import">Importer les abonnements (CSV)</string>
+    <string name="full_backup_confirm_title">Remplacer les données actuelles ?</string>
+    <string name="full_backup_confirm_body">Les abonnements, les paiements et les réglages seront remplacés. Une copie de récupération sera enregistrée avant toute modification.</string>
+    <string name="csv_restore_warning">Le CSV restaure uniquement les abonnements et remplace les abonnements et les paiements actuels. Une copie complète sera enregistrée au préalable.</string>
+    <string name="full_backup_working">Traitement de la sauvegarde…</string>
+    <string name="full_backup_saved">Sauvegarde complète enregistrée.</string>
+    <string name="full_backup_failed">Échec de la sauvegarde. Vérifiez le fichier et le stockage disponible.</string>
+    <string name="full_backup_restored">%1$d abonnements et %2$d paiements restaurés.</string>
+    <string name="full_backup_restored_reminder_warning">%1$d abonnements et %2$d paiements restaurés. Certains rappels ne sont pas programmés.</string>
 </resources>

@@ -185,4 +185,21 @@
     <string name="preset_playstation_plus">PlayStation Plus</string>
     <string name="preset_xbox_game_pass">Xbox Game Pass</string>
     <string name="preset_chatgpt_plus">ChatGPT Plus</string>
+    <string name="field_notes_optional">Notițe (opțional)</string>
+    <string name="field_notes_hint">Adaugă o notiță</string>
+    <string name="details_notes">Notițe</string>
+    <string name="full_backup_hint">Copiile complete includ abonamente, istoricul plăților și setările. Păstrează fișierul JSON în siguranță; nu este criptat.</string>
+    <string name="full_backup_export">Exportă copia completă (JSON)</string>
+    <string name="full_backup_import">Restaurează copia completă (JSON)</string>
+    <string name="full_backup_recovery">Restaurează ultima copie de recuperare</string>
+    <string name="csv_backup_export">Exportă abonamentele (CSV)</string>
+    <string name="csv_backup_import">Importă abonamentele (CSV)</string>
+    <string name="full_backup_confirm_title">Înlocuiești datele actuale?</string>
+    <string name="full_backup_confirm_body">Abonamentele, istoricul plăților și setările vor fi înlocuite. Mai întâi se salvează o copie de recuperare.</string>
+    <string name="csv_restore_warning">CSV restaurează doar abonamentele și înlocuiește abonamentele și istoricul actual. Mai întâi se salvează o copie completă.</string>
+    <string name="full_backup_working">Se procesează copia…</string>
+    <string name="full_backup_saved">Copia completă a fost salvată.</string>
+    <string name="full_backup_failed">Operațiune eșuată. Verifică fișierul și spațiul disponibil.</string>
+    <string name="full_backup_restored">Au fost restaurate %1$d abonamente și %2$d plăți.</string>
+    <string name="full_backup_restored_reminder_warning">Au fost restaurate %1$d abonamente și %2$d plăți. Unele mementouri nu au putut fi programate.</string>
 </resources>
