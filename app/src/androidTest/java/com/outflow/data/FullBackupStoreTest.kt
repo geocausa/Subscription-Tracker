@@ -21,7 +21,8 @@ class FullBackupStoreTest {
         val db = Room.inMemoryDatabaseBuilder(context, OutflowDatabase::class.java).build()
         val recovery = File(context.cacheDir, "pre_restore_full_test.json")
         val external = File(context.cacheDir, "full-backup-test.json")
-        val store = FullBackupStore(context, db, prefs, recovery)
+        val journal = File(context.cacheDir, "pending_full_restore_test.json")
+        val store = FullBackupStore(context, db, prefs, recovery, journal)
         try {
             val first = Subscription(id = 17, name = "Original", icon = "*", colorHex = "#123456",
                 price = 5.99, period = BillingPeriod.MONTHLY, renewalDate = "2027-01-10",
@@ -45,6 +46,8 @@ class FullBackupStoreTest {
             store.restore(store.readRecovery())
             assertEquals(initial, store.snapshot())
             assertEquals(replacement, store.readRecovery())
+            assertTrue(store.hasOlderRecovery())
+            assertEquals(initial, store.readOlderRecovery())
 
             // Invalid content must not mutate the database, settings or existing recovery.
             try {
@@ -74,7 +77,51 @@ class FullBackupStoreTest {
             prefs.replaceSettings(originalSettings)
             context.deleteSharedPreferences("full_backup_test_prefs")
             recovery.delete()
+            File(recovery.path + ".previous").delete()
+            journal.delete()
             external.delete()
         }
     }
+    @Test fun interruptedRestoreReconcilesPreferencesWithoutChangingRows() = runBlocking<Unit>(Dispatchers.IO) {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = PreferenceManager(context, "restore_journal_test_prefs")
+        val db = Room.inMemoryDatabaseBuilder(context, OutflowDatabase::class.java).build()
+        val recovery = File(context.cacheDir, "restore_journal_recovery.json")
+        val journal = File(context.cacheDir, "restore_journal_pending.json")
+        val store = FullBackupStore(context, db, prefs, recovery, journal)
+        try {
+            recovery.delete()
+            File(recovery.path + ".previous").delete()
+            journal.delete()
+            val old = FullBackup(listOf(Subscription(id=1,name="Old",icon="*",colorHex="#123456",
+                price=1.0,period=BillingPeriod.MONTHLY,renewalDate="2027-01-31",reminderMinutes=0)),
+                emptyList(),AppSettings(defaultCurrency="£"))
+            val new = old.copy(subscriptions=listOf(old.subscriptions.single().copy(name="New")),
+                settings=old.settings.copy(defaultCurrency="€"))
+            store.restore(old)
+            store.saveRecovery(old)
+            journal.writeBytes(FullBackupCodec.encode(new))
+            // Preferences committed, database transaction rolled back by process termination.
+            assertTrue(prefs.replaceSettings(new.settings))
+            store.reconcileInterruptedRestore()
+            assertEquals(old,store.snapshot())
+            assertFalse(journal.exists())
+
+            // Database committed, journal cleanup not completed.
+            store.restore(new)
+            store.saveRecovery(old)
+            journal.writeBytes(FullBackupCodec.encode(new))
+            assertTrue(prefs.replaceSettings(old.settings))
+            store.reconcileInterruptedRestore()
+            assertEquals(new,store.snapshot())
+            assertFalse(journal.exists())
+        } finally {
+            db.close()
+            context.deleteSharedPreferences("restore_journal_test_prefs")
+            recovery.delete()
+            File(recovery.path + ".previous").delete()
+            journal.delete()
+        }
+    }
+
 }

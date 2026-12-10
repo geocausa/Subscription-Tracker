@@ -9,9 +9,9 @@ class SubscriptionRepository(
     val allSubscriptions: Flow<List<Subscription>> = dao.getAll()
     val allRenewalHistory: Flow<List<RenewalHistory>> = historyDao.getAll()
 
-    suspend fun insert(subscription: Subscription): Long = dao.insert(subscription)
+    suspend fun insert(subscription: Subscription): Long { SubscriptionValidation.requireValid(subscription); return dao.insert(subscription) }
 
-    suspend fun update(subscription: Subscription) = dao.update(subscription)
+    suspend fun update(subscription: Subscription) { SubscriptionValidation.requireValid(subscription); dao.update(subscription) }
 
     suspend fun delete(subscription: Subscription) = dao.delete(subscription)
 

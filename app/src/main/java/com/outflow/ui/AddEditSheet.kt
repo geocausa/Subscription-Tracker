@@ -4,6 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -43,11 +49,11 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,6 +61,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -68,7 +76,8 @@ import com.outflow.data.Subscription
 import com.outflow.data.SubscriptionNormalization
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
+import java.time.ZoneOffset
+import com.outflow.data.SubscriptionValidation
 import java.util.Locale
 
 private val ReminderOptions = listOf(
@@ -82,11 +91,32 @@ fun defaultRenewalDate(period: BillingPeriod): String = when (period) {
     BillingPeriod.YEARLY -> LocalDate.now().plusYears(1).toString()
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Activity ViewModel-owned draft: survives rotation and fold/unfold without a large saved-state Bundle. */
+internal class SubscriptionDraft(val existing: Subscription?, settings: AppSettings) {
+    private val initialPreset = SubscriptionNormalization.presets.firstOrNull { it.id == existing?.presetId }
+    val presetId = mutableStateOf(initialPreset?.id)
+    val customName = mutableStateOf(if (existing != null && initialPreset == null) existing.name else "")
+    val notes = mutableStateOf(existing?.notes.orEmpty())
+    val priceText = mutableStateOf(existing?.price?.toString() ?: "")
+    val period = mutableStateOf(existing?.period ?: BillingPeriod.MONTHLY)
+    val renewalDate = mutableStateOf(existing?.renewalDate ?: defaultRenewalDate(period.value))
+    val reminderMinutes = mutableIntStateOf(existing?.reminderMinutes ?: settings.defaultReminderMinutes)
+    val reminderHour = mutableIntStateOf(existing?.reminderHour ?: settings.defaultReminderHour)
+    val reminderMinute = mutableIntStateOf(existing?.reminderMinute ?: settings.defaultReminderMinute)
+    val useVibration = mutableStateOf(existing?.useVibration ?: true)
+    val useSound = mutableStateOf(existing?.useSound ?: true)
+    val currency = mutableStateOf(existing?.currency ?: settings.defaultCurrency)
+    val isTrial = mutableStateOf(existing?.isTrial ?: false)
+    val trialEndsOn = mutableStateOf(existing?.trialEndsOn ?: LocalDate.now().plusDays(7).toString())
+    val category = mutableStateOf(existing?.category?.let(Category::fromStorage)
+        ?: initialPreset?.defaultCategory ?: Category.OTHER)
+    val userPickedDate = mutableStateOf(existing != null)
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun AddEditSheet(
-    existing: Subscription?,
-    settings: AppSettings,
+internal fun AddEditSheet(
+    draft: SubscriptionDraft,
     onSave: (Subscription) -> Unit,
     onDelete: ((Subscription) -> Unit)?,
     onDismiss: () -> Unit
@@ -95,47 +125,33 @@ fun AddEditSheet(
     val themeSpec = outflowThemeSpec()
     val categories = categoryOptions()
     val presets = presetServices()
-    val initialPreset = presetForId(existing?.presetId, presets)
-    var selectedPreset by remember { mutableStateOf(initialPreset) }
-    var customName by remember {
-        mutableStateOf(
-            if (existing != null && initialPreset == null) existing.name else ""
-        )
-    }
-    var notes by remember { mutableStateOf(existing?.notes.orEmpty()) }
-    var priceText by remember { mutableStateOf(existing?.price?.toString() ?: "") }
-    var period by remember { mutableStateOf(existing?.period ?: BillingPeriod.MONTHLY) }
-    var renewalDate by remember { mutableStateOf(existing?.renewalDate ?: defaultRenewalDate(period)) }
-    var reminderMinutes by remember { mutableIntStateOf(existing?.reminderMinutes ?: settings.defaultReminderMinutes) }
-    var reminderHour by remember { mutableIntStateOf(existing?.reminderHour ?: settings.defaultReminderHour) }
-    var reminderMinute by remember { mutableIntStateOf(existing?.reminderMinute ?: settings.defaultReminderMinute) }
-    var useVibration by remember { mutableStateOf(existing?.useVibration ?: true) }
-    var useSound by remember { mutableStateOf(existing?.useSound ?: true) }
-    var currency by remember { mutableStateOf(existing?.currency ?: settings.defaultCurrency) }
-    var isTrial by remember { mutableStateOf(existing?.isTrial ?: false) }
-    var trialEndsOn by remember { mutableStateOf(existing?.trialEndsOn ?: LocalDate.now().plusDays(7).toString()) }
-    var category by remember {
-        mutableStateOf(
-            existing?.category?.let(Category::fromStorage)
-                ?: selectedPreset?.defaultCategory
-                ?: categories.last()
-        )
-    }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTrialDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
-    var userPickedDate by remember { mutableStateOf(existing != null) }
+    val existing = draft.existing
+    var selectedPresetId by draft.presetId
+    val selectedPreset = presetForId(selectedPresetId, presets)
+    var customName by draft.customName
+    var notes by draft.notes
+    var priceText by draft.priceText
+    var period by draft.period
+    var renewalDate by draft.renewalDate
+    var reminderMinutes by draft.reminderMinutes
+    var reminderHour by draft.reminderHour
+    var reminderMinute by draft.reminderMinute
+    var useVibration by draft.useVibration
+    var useSound by draft.useSound
+    var currency by draft.currency
+    var isTrial by draft.isTrial
+    var trialEndsOn by draft.trialEndsOn
+    var category by draft.category
+    var userPickedDate by draft.userPickedDate
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showTrialDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(period) {
-        if (existing == null && !userPickedDate) {
-            renewalDate = defaultRenewalDate(period)
-        }
-    }
 
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = LocalDate.parse(renewalDate)
-                .atStartOfDay(ZoneId.systemDefault())
+            initialSelectedDateMillis = runCatching { LocalDate.parse(renewalDate) }.getOrDefault(LocalDate.now())
+                .atStartOfDay(ZoneOffset.UTC)
                 .toInstant()
                 .toEpochMilli()
         )
@@ -145,7 +161,7 @@ fun AddEditSheet(
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let {
                         renewalDate = Instant.ofEpochMilli(it)
-                            .atZone(ZoneId.systemDefault())
+                            .atZone(ZoneOffset.UTC)
                             .toLocalDate()
                             .toString()
                         userPickedDate = true
@@ -189,8 +205,8 @@ fun AddEditSheet(
 
     if (showTrialDatePicker) {
         val trialDatePickerState = rememberDatePickerState(
-            initialSelectedDateMillis = LocalDate.parse(trialEndsOn)
-                .atStartOfDay(ZoneId.systemDefault())
+            initialSelectedDateMillis = runCatching { LocalDate.parse(trialEndsOn) }.getOrDefault(LocalDate.now())
+                .atStartOfDay(ZoneOffset.UTC)
                 .toInstant()
                 .toEpochMilli()
         )
@@ -200,7 +216,7 @@ fun AddEditSheet(
                 TextButton(onClick = {
                     trialDatePickerState.selectedDateMillis?.let {
                         trialEndsOn = Instant.ofEpochMilli(it)
-                            .atZone(ZoneId.systemDefault())
+                            .atZone(ZoneOffset.UTC)
                             .toLocalDate()
                             .toString()
                     }
@@ -299,9 +315,10 @@ fun AddEditSheet(
                         colors = MenuDefaults.itemColors(textColor = colorScheme.onSurface),
                         text = { Text("${preset.icon}  ${preset.displayName}") },
                         onClick = {
-                            selectedPreset = preset
+                            selectedPresetId = preset.id
                             priceText = preset.defaultPrice.toString()
                             period = preset.defaultPeriod
+                            if (existing == null && !userPickedDate) renewalDate = defaultRenewalDate(period)
                             category = preset.defaultCategory
                             presetExpanded = false
                         }
@@ -311,7 +328,7 @@ fun AddEditSheet(
                     colors = MenuDefaults.itemColors(textColor = colorScheme.onSurfaceVariant),
                     text = { Text(stringResource(R.string.field_custom_option)) },
                     onClick = {
-                        selectedPreset = null
+                        selectedPresetId = null
                         customName = ""
                         presetExpanded = false
                     }
@@ -345,9 +362,10 @@ fun AddEditSheet(
             }
 
             SheetSectionLabel(stringResource(R.string.sheet_price_billing))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
                 var currencyExpanded by remember { mutableStateOf(false) }
-                Box(modifier = Modifier.width(84.dp)) {
+                var periodExpanded by remember { mutableStateOf(false) }
+                val currencyField: @Composable () -> Unit = {
                     DarkDropdownField(
                         value = currency,
                         expanded = currencyExpanded,
@@ -364,8 +382,7 @@ fun AddEditSheet(
                         }
                     }
                 }
-
-                Box(modifier = Modifier.weight(1f)) {
+                val amountField: @Composable () -> Unit = {
                     DarkTextField(
                         value = priceText,
                         onValueChange = { priceText = it },
@@ -373,9 +390,7 @@ fun AddEditSheet(
                         keyboardType = KeyboardType.Decimal
                     )
                 }
-
-                var periodExpanded by remember { mutableStateOf(false) }
-                Box(modifier = Modifier.weight(1f)) {
+                val periodField: @Composable () -> Unit = {
                     DarkDropdownField(
                         value = if (period == BillingPeriod.MONTHLY) stringResource(R.string.period_monthly) else stringResource(R.string.period_yearly),
                         expanded = periodExpanded,
@@ -384,6 +399,7 @@ fun AddEditSheet(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.period_monthly)) },
                             onClick = {
+                                if (period != BillingPeriod.MONTHLY && existing == null && !userPickedDate) renewalDate = defaultRenewalDate(BillingPeriod.MONTHLY)
                                 period = BillingPeriod.MONTHLY
                                 periodExpanded = false
                             }
@@ -391,10 +407,24 @@ fun AddEditSheet(
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.period_yearly)) },
                             onClick = {
+                                if (period != BillingPeriod.YEARLY && existing == null && !userPickedDate) renewalDate = defaultRenewalDate(BillingPeriod.YEARLY)
                                 period = BillingPeriod.YEARLY
                                 periodExpanded = false
                             }
                         )
+                    }
+                }
+                if (maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.5f) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        currencyField()
+                        amountField()
+                        periodField()
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.width(84.dp)) { currencyField() }
+                        Box(Modifier.weight(1f)) { amountField() }
+                        Box(Modifier.weight(1f)) { periodField() }
                     }
                 }
             }
@@ -414,7 +444,7 @@ fun AddEditSheet(
             )
 
             SheetSectionLabel(stringResource(R.string.sheet_reminder))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReminderOptions.forEach { (minutes, labelRes) ->
                     DarkChip(
                         label = stringResource(labelRes),
@@ -437,7 +467,7 @@ fun AddEditSheet(
                     },
                     onClick = { showTimePicker = true }
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     DarkToggleRow(
                         label = stringResource(R.string.toggle_vibration),
                         checked = useVibration,
@@ -480,13 +510,14 @@ fun AddEditSheet(
                 singleLine = false
             )
 
-            val nameValid = selectedPreset != null || customName.isNotBlank()
-            val priceValid = priceText.toDoubleOrNull()?.let { it >= 0.0 } == true
+            val nameValid = selectedPreset != null || SubscriptionValidation.validName(customName.trim())
+            val priceValid = priceText.toDoubleOrNull()?.let(SubscriptionValidation::validMoney) == true &&
+                runCatching { SubscriptionValidation.date(renewalDate); if (isTrial) SubscriptionValidation.date(trialEndsOn) }.isSuccess
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .heightIn(min = 54.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (nameValid && priceValid) themeSpec.heroBrush else Brush.verticalGradient(listOf(colorScheme.surfaceVariant, colorScheme.surfaceVariant)))
                     .border(1.dp, themeSpec.panelBorder, RoundedCornerShape(16.dp))
@@ -620,7 +651,7 @@ fun DarkTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        placeholder = { Text(label, color = colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
+        label = { Text(label, color = colorScheme.onSurfaceVariant) },
         modifier = Modifier.fillMaxWidth(),
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 3,
@@ -681,7 +712,8 @@ fun DarkChip(
             .clip(RoundedCornerShape(20.dp))
             .background(if (selected) themeSpec.heroBrush else Brush.verticalGradient(listOf(themeSpec.chipFill, themeSpec.chipFill)))
             .border(1.dp, themeSpec.panelBorder, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -707,7 +739,7 @@ fun DarkToggleRow(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.clickable { onCheckedChange(!checked) }
+        modifier = Modifier.heightIn(min = 48.dp).toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
     ) {
         Box(
             modifier = Modifier

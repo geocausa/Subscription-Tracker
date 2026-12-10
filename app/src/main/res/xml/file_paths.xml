@@ -1,11 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <!-- CSV exports live in the app cache dir -->
-    <cache-path
-        name="outflow_cache"
-        path="." />
-    <!-- Crash logs live in filesDir/crashes and are shared via the share sheet -->
-    <files-path
-        name="outflow_files"
-        path="." />
+    <cache-path name="outflow_exports" path="exports/" />
+    <files-path name="outflow_crashes" path="crashes/" />
 </paths>

@@ -202,4 +202,20 @@
     <string name="full_backup_failed">Sicherung fehlgeschlagen. Prüfe die Datei und den freien Speicher.</string>
     <string name="full_backup_restored">%1$d Abos und %2$d Zahlungen wiederhergestellt.</string>
     <string name="full_backup_restored_reminder_warning">%1$d Abos und %2$d Zahlungen wiederhergestellt. Einige Erinnerungen konnten nicht geplant werden.</string>
+    <string name="operation_failed">Vorgang fehlgeschlagen. Deine Daten wurden nach Möglichkeit erhalten.</string>
+    <string name="csv_backup_saved">CSV-Sicherung gespeichert.</string>
+    <string name="csv_backup_invalid">CSV enthält %1$d ungültige Einträge. Nichts wurde ersetzt.</string>
+    <string name="backup_result_channel">Sicherungsergebnisse</string>
+    <string name="database_open_failed">Datenbank kann nicht geöffnet werden</string>
+    <string name="database_open_failed_body">Deine vorhandenen Datenbankdateien wurden erhalten. Deinstalliere die App nicht und lösche keine App-Daten. Gib bei Bedarf Speicher frei und versuche es erneut.</string>
+    <string name="database_retry">Erneut versuchen</string>
+    <string name="legacy_data_warning">Einige ältere Einträge enthalten ungültige Werte. Exportiere vor der Korrektur ein Rettungsarchiv. Nicht verfügbare Summen werden als Strich angezeigt.</string>
+    <string name="rescue_export">Rettungsarchiv exportieren (ZIP)</string>
+    <string name="rescue_hint">Nur zur manuellen Rettung. Dieses unverschlüsselte Archiv enthält Rohdaten, auch ungültige Einträge. Es ist keine normale Sicherung. Bewahre es sicher auf.</string>
+    <string name="rescue_saved">Rettungsarchiv gespeichert.</string>
+    <string name="csv_backup_saved_count">CSV-Sicherung gespeichert: %1$d Abos — %2$s</string>
+    <string name="full_backup_saved_count">Vollständige Sicherung gespeichert: %1$d Abos, %2$d Zahlungen — %3$s</string>
+    <string name="older_recovery">Vorherige Wiederherstellungskopie laden</string>
+    <string name="notifications_blocked">Android hat Benachrichtigungen deaktiviert. Sicherungen funktionieren weiterhin, aber Erinnerungen und Sicherungsmeldungen werden nicht angezeigt.</string>
+    <string name="notification_system_settings">Android-Benachrichtigungseinstellungen</string>
 </resources>

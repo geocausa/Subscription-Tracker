@@ -5,6 +5,9 @@ import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
+import com.outflow.notifications.NotificationHelper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -59,6 +62,7 @@ fun SettingsSheet(
     backupFileName: String,
     hasPreImportBackup: Boolean,
     hasFullRecovery: Boolean,
+    hasOlderRecovery: Boolean,
     hasCrashLog: Boolean,
     onDismiss: () -> Unit,
     onDefaultCurrencyChange: (String) -> Unit,
@@ -77,17 +81,27 @@ fun SettingsSheet(
     onImport: (Uri) -> Unit,
     onFullExport: (Uri) -> Unit,
     onFullImport: (Uri) -> Unit,
-    onFullRecovery: () -> Unit
+    onFullRecovery: () -> Unit,
+    onRescueExport: (Uri) -> Unit,
+    onOlderRecovery: () -> Unit
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val themeSpec = outflowThemeSpec()
-    var showTimePicker by remember { mutableStateOf(false) }
-    var showResetWarning by remember { mutableStateOf(false) }
-    var showResetConfirm by remember { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showResetWarning by rememberSaveable { mutableStateOf(false) }
+    var showResetConfirm by rememberSaveable { mutableStateOf(false) }
     var resetConfirmationText by rememberSaveable { mutableStateOf("") }
     var pendingRestoreUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var pendingRestoreKind by rememberSaveable { mutableStateOf(0) }
     val ringtonePickerTitle = stringResource(R.string.settings_pick_ringtone)
+    val context = LocalContext.current
+    var notificationsAllowed by remember { mutableStateOf(NotificationHelper.notificationsAllowed(context)) }
+    val notificationSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        notificationsAllowed = NotificationHelper.notificationsAllowed(context)
+        NotificationHelper.requestReconciliation(context)
+    }
 
     val ringtoneLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -111,6 +125,10 @@ fun SettingsSheet(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri -> uri?.let(onFullExport) }
 
+    val rescueLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri -> uri?.let(onRescueExport) }
+
     if (pendingRestoreKind != 0) {
         AlertDialog(
             onDismissRequest = { pendingRestoreKind = 0; pendingRestoreUri = null },
@@ -130,6 +148,7 @@ fun SettingsSheet(
                         2 -> uri?.let(onImport)
                         3 -> onFullRecovery()
                         4 -> onRestorePreImportBackup()
+                        5 -> onOlderRecovery()
                     }
                 }) { Text(stringResource(R.string.dialog_continue)) }
             },
@@ -355,6 +374,17 @@ fun SettingsSheet(
             }
 
             SheetSectionLabel(stringResource(R.string.settings_notifications))
+            if (!notificationsAllowed) {
+                Text(stringResource(R.string.notifications_blocked), color = colorScheme.error, fontSize = 13.sp)
+            }
+            DarkTappableField(
+                value = stringResource(R.string.notification_system_settings),
+                trailingIcon = {},
+                onClick = {
+                    notificationSettingsLauncher.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                }
+            )
             DarkTappableField(
                 value = if (settings.ringtoneUri == null) {
                     stringResource(R.string.settings_ringtone_default)
@@ -434,6 +464,13 @@ fun SettingsSheet(
                     onClick = { pendingRestoreKind = 3 }
                 )
             }
+            if (hasOlderRecovery) {
+                DarkTappableField(
+                    value = stringResource(R.string.older_recovery),
+                    trailingIcon = {},
+                    onClick = { pendingRestoreKind = 5 }
+                )
+            }
             DarkTappableField(
                 value = stringResource(R.string.csv_backup_export),
                 trailingIcon = {},
@@ -451,6 +488,12 @@ fun SettingsSheet(
                     onClick = { pendingRestoreKind = 4 }
                 )
             }
+            Text(stringResource(R.string.rescue_hint), color = colorScheme.onSurfaceVariant, fontSize = 12.sp)
+            DarkTappableField(
+                value = stringResource(R.string.rescue_export),
+                trailingIcon = {},
+                onClick = { rescueLauncher.launch("outflow-rescue.zip") }
+            )
             // Phase 6 — user-controlled weekly backup reminder, default off.
             DarkToggleRow(
                 label = stringResource(R.string.settings_backup_reminders),

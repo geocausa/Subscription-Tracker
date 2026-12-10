@@ -202,4 +202,20 @@
     <string name="full_backup_failed">Error de copia. Comprueba el archivo y el espacio disponible.</string>
     <string name="full_backup_restored">Se restauraron %1$d suscripciones y %2$d pagos.</string>
     <string name="full_backup_restored_reminder_warning">Se restauraron %1$d suscripciones y %2$d pagos. No se pudieron programar algunos recordatorios.</string>
+    <string name="operation_failed">La operación falló. Se conservaron tus datos cuando fue posible.</string>
+    <string name="csv_backup_saved">Copia CSV guardada.</string>
+    <string name="csv_backup_invalid">El CSV contiene %1$d registros no válidos. No se reemplazó nada.</string>
+    <string name="backup_result_channel">Resultados de copia</string>
+    <string name="database_open_failed">No se puede abrir la base de datos</string>
+    <string name="database_open_failed_body">Se conservaron los archivos de la base de datos. No desinstales la app ni borres sus datos. Libera espacio si es necesario y vuelve a intentarlo.</string>
+    <string name="database_retry">Reintentar</string>
+    <string name="legacy_data_warning">Algunos registros antiguos contienen valores no válidos. Exporta un archivo de rescate antes de corregirlos. Los totales no disponibles se muestran con un guion.</string>
+    <string name="rescue_export">Exportar archivo de rescate (ZIP)</string>
+    <string name="rescue_hint">Solo para recuperación manual. Este archivo sin cifrar conserva datos sin procesar, incluidos registros no válidos. No es una copia normal. Guárdalo de forma privada.</string>
+    <string name="rescue_saved">Archivo de rescate guardado.</string>
+    <string name="csv_backup_saved_count">Copia CSV guardada: %1$d suscripciones — %2$s</string>
+    <string name="full_backup_saved_count">Copia completa guardada: %1$d suscripciones, %2$d pagos — %3$s</string>
+    <string name="older_recovery">Restaurar copia de recuperación anterior</string>
+    <string name="notifications_blocked">Android ha desactivado las notificaciones. Las copias funcionan, pero no se mostrarán recordatorios ni avisos de copia.</string>
+    <string name="notification_system_settings">Ajustes de notificaciones de Android</string>
 </resources>

@@ -4,26 +4,19 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.outflow.data.OutflowDatabase
-import com.outflow.data.SubscriptionRepository
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
 
 class RescheduleRemindersWorker(
     appContext: Context,
     workerParams: WorkerParameters
 ) : CoroutineWorker(appContext, workerParams) {
-
-    override suspend fun doWork(): Result {
+    override suspend fun doWork(): Result = try {
         val database = OutflowDatabase.getInstance(applicationContext)
-        val repository = SubscriptionRepository(
-            database.subscriptionDao(),
-            database.renewalHistoryDao()
-        )
-
-        repository.allSubscriptions.first().forEach { subscription ->
-            NotificationHelper.scheduleReminder(applicationContext, subscription)
-        }
-        NotificationHelper.applyBackupReminderPreference(applicationContext)
-
-        return Result.success()
+        NotificationHelper.reconcileReminders(applicationContext, database.subscriptionDao().snapshot())
+        Result.success()
+    } catch (error: CancellationException) { throw error }
+    catch (error: Exception) {
+        android.util.Log.w("Outflow", "Reminder reconciliation failed", error)
+        Result.retry()
     }
 }

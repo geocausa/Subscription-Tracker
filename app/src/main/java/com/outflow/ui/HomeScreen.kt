@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,7 +44,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,20 +74,18 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val backupBusy by viewModel.backupBusy.collectAsState()
     val hasFullRecovery by viewModel.hasFullRecovery.collectAsState()
+    val hasOlderRecovery by viewModel.hasOlderRecovery.collectAsState()
     val backupFileName = stringResource(R.string.file_name_backup)
-    var showSheet by remember { mutableStateOf(false) }
-    var editTarget by remember { mutableStateOf<Subscription?>(null) }
-    var detailTarget by remember { mutableStateOf<Subscription?>(null) }
-    var showSettings by remember { mutableStateOf(false) }
-    var showReports by remember { mutableStateOf(false) }
+
+    var detailTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val detailTarget = (uiState.subscriptions + uiState.pendingRenewals).firstOrNull { it.id == detailTargetId }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showReports by rememberSaveable { mutableStateOf(false) }
 
     HomeScreen(
         uiState = uiState,
-        onAdd = {
-            editTarget = null
-            showSheet = true
-        },
-        onOpenDetails = { detailTarget = it },
+        onAdd = { viewModel.openEditor(null) },
+        onOpenDetails = { detailTargetId = it.id },
         onRenew = viewModel::renewSubscription,
         onDelete = viewModel::deleteSubscription,
         onDismissPending = { subscription -> viewModel.dismissPending(subscription.id) },
@@ -95,23 +95,22 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
         onOpenReports = { showReports = true }
     )
 
-    if (showSheet) {
+    viewModel.editorDraft?.let { draft ->
         AddEditSheet(
-            existing = editTarget,
-            settings = uiState.settings,
+            draft = draft,
             onSave = { subscription ->
                 if (subscription.id == 0L) {
                     viewModel.addSubscription(subscription)
                 } else {
                     viewModel.updateSubscription(subscription)
                 }
-                showSheet = false
+                viewModel.closeEditor()
             },
             onDelete = { subscription ->
                 viewModel.deleteSubscription(subscription)
-                showSheet = false
+                viewModel.closeEditor()
             },
-            onDismiss = { showSheet = false }
+            onDismiss = viewModel::closeEditor
         )
     }
 
@@ -121,6 +120,7 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
             backupFileName = backupFileName,
             hasPreImportBackup = uiState.hasPreImportBackup,
             hasFullRecovery = hasFullRecovery,
+            hasOlderRecovery = hasOlderRecovery,
             hasCrashLog = uiState.hasCrashLog,
             onDismiss = { showSettings = false },
             onDefaultCurrencyChange = viewModel::updateDefaultCurrency,
@@ -134,12 +134,14 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
             onShareCrashLog = { viewModel.shareLastCrashLog(context) },
             onClearCrashLogs = viewModel::clearCrashLogs,
             onRestorePreImportBackup = { showSettings = false; viewModel.restoreLastPreImportBackup() },
-            onResetDatabase = viewModel::resetDatabase,
-            onExport = { uri -> viewModel.exportCsvToUri(context, uri) },
+            onResetDatabase = { showSettings = false; viewModel.resetDatabase() },
+            onExport = { uri -> showSettings = false; viewModel.exportCsvToUri(uri) },
             onImport = { uri -> showSettings = false; viewModel.importCsv(context, uri) },
             onFullExport = { uri -> showSettings = false; viewModel.exportFullBackup(uri) },
             onFullImport = { uri -> showSettings = false; viewModel.importFullBackup(uri) },
-            onFullRecovery = { showSettings = false; viewModel.restoreFullRecovery() }
+            onFullRecovery = { showSettings = false; viewModel.restoreFullRecovery() },
+            onRescueExport = { uri -> showSettings = false; viewModel.exportRescueArchive(uri) },
+            onOlderRecovery = { showSettings = false; viewModel.restoreOlderRecovery() }
         )
     }
 
@@ -160,11 +162,10 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
             subscription = subscription,
             history = uiState.renewalHistory.filter { it.subscriptionId == subscription.id },
             onEdit = {
-                editTarget = subscription
-                detailTarget = null
-                showSheet = true
+                detailTargetId = null
+                viewModel.openEditor(subscription)
             },
-            onDismiss = { detailTarget = null }
+            onDismiss = { detailTargetId = null }
         )
     }
 
@@ -193,20 +194,21 @@ fun HomeScreen(
     val colorScheme = MaterialTheme.colorScheme
     val themeSpec = outflowThemeSpec()
     val totalCount = uiState.subscriptions.size + uiState.pendingRenewals.size
-    var deleteTarget by remember { mutableStateOf<Subscription?>(null) }
+    var deleteTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val deleteTarget = (uiState.subscriptions + uiState.pendingRenewals).firstOrNull { it.id == deleteTargetId }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val isSearching = searchExpanded || uiState.searchQuery.isNotBlank()
 
     uiState.importMessage?.let { message ->
         LaunchedEffect(message) {
-            kotlinx.coroutines.delay(3_000)
+            kotlinx.coroutines.delay(7_000)
             onClearImportMessage()
         }
     }
 
     deleteTarget?.let { subscription ->
         AlertDialog(
-            onDismissRequest = { deleteTarget = null },
+            onDismissRequest = { deleteTargetId = null },
             containerColor = colorScheme.surface,
             titleContentColor = colorScheme.onSurface,
             textContentColor = colorScheme.onSurfaceVariant,
@@ -217,13 +219,13 @@ fun HomeScreen(
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(subscription)
-                    deleteTarget = null
+                    deleteTargetId = null
                 }) {
                     Text(stringResource(R.string.action_remove), color = ErrorText)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
+                TextButton(onClick = { deleteTargetId = null }) {
                     Text(stringResource(R.string.action_keep), color = colorScheme.onSurfaceVariant)
                 }
             }
@@ -337,14 +339,15 @@ fun HomeScreen(
                 item {
                     Spacer(Modifier.height(12.dp))
                     SpendingDashboard(
-                        monthly = uiState.monthlyTotal,
-                        yearly = uiState.yearlyTotal,
-                        subCount = totalCount,
-                        subscriptions = uiState.subscriptions + uiState.pendingRenewals,
-                        fallbackCurrency = uiState.settings.defaultCurrency,
+                        totals = uiState.recurringTotals,
+                        subCount = uiState.subscriptionCount,
                         themeSpec = themeSpec,
                         onClick = onOpenReports
                     )
+                    if (uiState.hasInvalidRecords) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(stringResource(R.string.legacy_data_warning), color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                    }
                     Spacer(Modifier.height(28.dp))
 
                     if (uiState.pendingRenewals.isNotEmpty()) {
@@ -354,7 +357,7 @@ fun HomeScreen(
                             PendingRenewalCard(
                                 sub = subscription,
                                 onRenew = { onRenew(subscription) },
-                                onCancel = { deleteTarget = subscription },
+                                onCancel = { deleteTargetId = subscription.id },
                                 onSnooze = { onDismissPending(subscription) }
                             )
                             Spacer(Modifier.height(8.dp))
@@ -448,6 +451,7 @@ fun SectionHeader(text: String, color: Color) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PendingRenewalCard(
     sub: Subscription,
@@ -493,14 +497,14 @@ fun PendingRenewalCard(
                 Text(currencyAmount(sub.currency, sub.price), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = ErrorText)
             }
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(colorScheme.primary)
                         .clickable(onClick = onRenew)
-                        .padding(vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -512,6 +516,7 @@ fun PendingRenewalCard(
                 }
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(colorScheme.surfaceVariant)
                         .clickable(onClick = onSnooze)
@@ -522,6 +527,7 @@ fun PendingRenewalCard(
                 }
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(colorScheme.surfaceVariant)
                         .clickable(onClick = onCancel)
@@ -537,15 +543,11 @@ fun PendingRenewalCard(
 
 @Composable
 fun SpendingDashboard(
-    monthly: Double,
-    yearly: Double,
+    totals: List<com.outflow.data.RecurringTotal>,
     subCount: Int,
-    subscriptions: List<Subscription>,
-    fallbackCurrency: String,
     themeSpec: OutflowThemeSpec,
     onClick: () -> Unit
 ) {
-    val dominantCurrency = subscriptions.groupingBy { it.currency }.eachCount().maxByOrNull { it.value }?.key ?: fallbackCurrency
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -569,21 +571,12 @@ fun SpendingDashboard(
                 color = themeSpec.heroMutedTextColor
             )
             Spacer(Modifier.height(6.dp))
-            Row(verticalAlignment = Alignment.Bottom) {
+            totals.forEach { total ->
                 Text(
-                    dominantCurrency,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = themeSpec.heroMutedTextColor,
-                    modifier = Modifier.padding(bottom = 4.dp)
-                )
-                Text(
-                    "%.2f".format(monthly),
-                    fontSize = 44.sp,
+                    currencyAmount(total.currency, total.monthly),
+                    fontSize = 34.sp,
                     fontWeight = FontWeight.Bold,
-                    color = themeSpec.heroTextColor,
-                    letterSpacing = (-1).sp,
-                    lineHeight = 44.sp
+                    color = themeSpec.heroTextColor
                 )
             }
             Spacer(Modifier.height(16.dp))
@@ -592,7 +585,10 @@ fun SpendingDashboard(
             Row(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.dashboard_yearly), fontSize = 10.sp, color = themeSpec.heroMutedTextColor)
-                    Text(currencyAmount(dominantCurrency, yearly, 0), fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = themeSpec.heroTextColor)
+                    totals.forEach { total ->
+                        Text(currencyAmount(total.currency, total.yearly), fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold, color = themeSpec.heroTextColor)
+                    }
                 }
                 Box(
                     modifier = Modifier
@@ -651,7 +647,7 @@ fun SubscriptionCard(sub: Subscription, onClick: () -> Unit) {
                 )
                 Spacer(Modifier.height(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    RenewalBadge(sub.daysUntilRenewal)
+                    if (sub.daysUntilRenewal == Long.MIN_VALUE) Text("—") else RenewalBadge(sub.daysUntilRenewal)
                     Text(sub.renewalDate, fontSize = 11.sp, color = colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                     if (sub.isTrial && !sub.trialEndsOn.isNullOrBlank()) {
                         TrialBadge(sub.trialEndsOn)
@@ -739,7 +735,7 @@ fun TrialBadge(trialEndsOn: String?) {
 }
 
 fun currencyAmount(currency: String, amount: Double, decimals: Int = 2): String =
-    if (decimals == 0) "$currency%.0f".format(amount) else "$currency%.2f".format(amount)
+    if (!amount.isFinite()) "$currency —" else currency + (if (decimals == 0) "%.0f" else "%.2f").format(amount)
 
 fun parseHexColor(hex: String): Color = try {
     Color(android.graphics.Color.parseColor(hex))

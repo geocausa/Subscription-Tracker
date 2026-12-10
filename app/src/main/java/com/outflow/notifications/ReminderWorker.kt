@@ -9,6 +9,11 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.outflow.MainActivity
 import com.outflow.R
+import com.outflow.data.OutflowDatabase
+import android.net.Uri
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 
 class ReminderWorker(
     private val context: Context,
@@ -25,32 +30,47 @@ class ReminderWorker(
         const val KEY_SOUND = "sound"
         const val KEY_CURRENCY = "currency"
         const val KEY_IS_TRIAL = "is_trial"
+        const val KEY_PLAN = "plan"
         const val EXTRA_NOTIFIED_SUB_ID = "notified_sub_id"
+        const val EXTRA_REMINDER_TAP_TOKEN = "reminder_tap_token"
     }
 
     override suspend fun doWork(): Result {
         val id = inputData.getLong(KEY_SUB_ID, 0L)
-        val name = inputData.getString(KEY_SUB_NAME) ?: return Result.failure()
-        val renewalDate = inputData.getString(KEY_RENEWAL_DATE) ?: return Result.failure()
-        val price = inputData.getDouble(KEY_PRICE, 0.0)
-        val period = inputData.getString(KEY_PERIOD) ?: "MONTHLY"
-        val vibrate = inputData.getBoolean(KEY_VIBRATE, true)
-        val sound = inputData.getBoolean(KEY_SOUND, true)
-        val currency = inputData.getString(KEY_CURRENCY) ?: "£"
         val isTrial = inputData.getBoolean(KEY_IS_TRIAL, false)
-
-        val notificationId = (id and 0x7FFFFFFF).toInt()
+        val current = try { OutflowDatabase.getInstance(context).subscriptionDao().getById(id) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { return Result.retry() } ?: return Result.success()
+        val plan = ReminderPlan.forSubscription(current, isTrial, ZoneId.systemDefault(), Instant.now())
+            ?: return Result.success()
+        if (plan.scheduleTag != inputData.getString(KEY_PLAN)) {
+            NotificationHelper.requestReconciliation(context)
+            return Result.success()
+        }
+        if (plan.trigger.isAfter(Instant.now())) return Result.retry()
+        if (!NotificationHelper.notificationsAllowed(context) || NotificationHelper.delivered(context, plan)) return Result.success()
+        val renewalDate = plan.date
+        val name = current.name
+        val price = current.price
+        val period = current.period.name
+        val vibrate = current.useVibration
+        val sound = current.useSound
+        val currency = current.currency
+        val tag = plan.notificationTag
+        val notificationId = 0
         val periodLabel = if (period == "YEARLY") {
             context.getString(R.string.period_year_word)
         } else {
             context.getString(R.string.period_month_word)
         }
-        val priceLabel = "$currency%.2f".format(price)
+        val priceLabel = currency + "%.2f".format(price)
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            data = Uri.parse("outflow://reminder/$tag")
             if (!isTrial) {
                 putExtra(EXTRA_NOTIFIED_SUB_ID, id)
+                putExtra(EXTRA_REMINDER_TAP_TOKEN, NotificationHelper.reminderTapToken(context))
             }
         }
 
@@ -67,6 +87,9 @@ class ReminderWorker(
             vibrateEnabled = vibrate
         )
 
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (manager.getNotificationChannel(channelId)?.importance == android.app.NotificationManager.IMPORTANCE_NONE)
+            return Result.success()
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(
@@ -86,10 +109,15 @@ class ReminderWorker(
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setVibrate(if (vibrate) longArrayOf(0, 500, 200, 500) else longArrayOf(0))
 
         try {
-            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+            NotificationManagerCompat.from(context).notify(tag, notificationId, builder.build())
+            // A crash between posting and committing may repeat the same notification tag;
+            // it cannot create multiple simultaneously visible notifications for this plan.
+            if (!NotificationHelper.recordDelivery(context, plan)) return Result.retry()
         } catch (_: SecurityException) {
             return Result.success()
         }

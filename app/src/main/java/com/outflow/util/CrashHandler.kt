@@ -6,8 +6,6 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
 import java.io.File
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.atomic.AtomicBoolean
@@ -41,7 +39,7 @@ object CrashHandler {
         val appContext = context.applicationContext
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            runCatching { writeCrash(appContext, thread, throwable) }
+            runCatching { writeCrash(appContext, throwable) }
             // Hand off to the OS so the app still dies as expected.
             defaultHandler?.uncaughtException(thread, throwable)
         }
@@ -95,7 +93,7 @@ object CrashHandler {
         dir.listFiles()?.forEach { runCatching { it.delete() } }
     }
 
-    private fun writeCrash(context: Context, thread: Thread, throwable: Throwable) {
+    private fun writeCrash(context: Context, throwable: Throwable) {
         val dir = crashDir(context)
         if (!dir.exists()) dir.mkdirs()
 
@@ -108,24 +106,34 @@ object CrashHandler {
         val timestamp = LocalDateTime.now().format(FILENAME_TIMESTAMP)
         val file = File(dir, "$FILENAME_PREFIX$timestamp$FILENAME_SUFFIX")
 
-        val stackTrace = StringWriter().use { sw ->
-            PrintWriter(sw).use { pw -> throwable.printStackTrace(pw) }
-            sw.toString()
-        }
-
         file.writeText(
             buildString {
                 appendLine("Outflow crash log")
                 appendLine("Time: ${LocalDateTime.now()}")
-                appendLine("Thread: ${thread.name}")
                 appendLine("Android: ${Build.VERSION.SDK_INT} (${Build.VERSION.RELEASE})")
                 appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
                 appendLine()
                 appendLine("Stack trace:")
-                append(stackTrace)
+                append(sanitizedTrace(throwable))
             }
         )
     }
+
+    // Exception messages may contain names, notes, document URIs or database values.
+    // Retain bounded diagnostic frame/class information, never messages or suppressed text.
+    internal fun sanitizedTrace(throwable: Throwable): String = buildString {
+        val seen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<Throwable, Boolean>())
+        var current: Throwable? = throwable
+        repeat(8) {
+            val cause = current ?: return@repeat
+            if (!seen.add(cause)) { current = null; return@repeat }
+            appendLine(cause.javaClass.name.take(240))
+            cause.stackTrace.take(64).forEach { frame ->
+                appendLine("  at " + frame.className.take(240) + "." + frame.methodName.take(160) + ":" + frame.lineNumber)
+            }
+            current = cause.cause
+        }
+    }.take(16384)
 
     private fun crashDir(context: Context): File = File(context.filesDir, CRASH_DIR)
 }

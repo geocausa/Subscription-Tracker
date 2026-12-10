@@ -1,7 +1,9 @@
 package com.outflow.data
 
 import android.content.Context
-import android.database.sqlite.SQLiteException
+import android.database.sqlite.SQLiteDatabaseCorruptException
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import android.util.Log
 import androidx.room.Database
 import androidx.room.Room
@@ -111,7 +113,7 @@ abstract class OutflowDatabase : RoomDatabase() {
             }
         }
 
-        private val migrations: Array<Migration> = arrayOf(
+        internal val migrations: Array<Migration> = arrayOf(
             migration1To2,
             migration2To3,
             migration3To4,
@@ -120,33 +122,17 @@ abstract class OutflowDatabase : RoomDatabase() {
 
         fun getInstance(context: Context): OutflowDatabase =
             instance ?: synchronized(this) {
-                instance ?: openDatabaseWithRecovery(context.applicationContext)
+                instance ?: buildDatabase(context.applicationContext)
                     .also { instance = it }
             }
 
-        private fun openDatabaseWithRecovery(context: Context): OutflowDatabase =
-            runCatching { buildDatabase(context) }
-                .recoverCatching { error ->
-                    if (!containsSQLiteException(error)) throw error
-
-                    Log.w(
-                        TAG,
-                        "Database open failed with SQLiteException. Deleting database files and retrying once.",
-                        error
-                    )
-                    deleteDatabaseFiles(context)
-                    buildDatabase(context)
-                }
-                .getOrThrow()
-
-        private fun buildDatabase(context: Context): OutflowDatabase {
+        // Never delete a database in response to an open/migration error.
+        // AndroidX's default corruption callback can itself delete files; replace it.
+        internal fun buildDatabase(context: Context, name: String = "outflow.db"): OutflowDatabase {
             val database = Room.databaseBuilder(
-                context.applicationContext,
-                OutflowDatabase::class.java,
-                "outflow.db"
-            ).addMigrations(*migrations)
-                .build()
-
+                context.applicationContext, OutflowDatabase::class.java, name
+            ).openHelperFactory(PreservingOpenHelperFactory())
+                .addMigrations(*migrations).build()
             return try {
                 database.openHelper.writableDatabase
                 database
@@ -155,29 +141,29 @@ abstract class OutflowDatabase : RoomDatabase() {
                 throw error
             }
         }
+    }
+}
 
-        private fun containsSQLiteException(error: Throwable): Boolean {
-            var current: Throwable? = error
-            while (current != null) {
-                if (current is SQLiteException) return true
-                current = current.cause
+internal class PreservingOpenHelperFactory : SupportSQLiteOpenHelper.Factory {
+    override fun create(configuration: SupportSQLiteOpenHelper.Configuration): SupportSQLiteOpenHelper {
+        val original = configuration.callback
+        val safe = object : SupportSQLiteOpenHelper.Callback(original.version) {
+            override fun onConfigure(db: SupportSQLiteDatabase) = original.onConfigure(db)
+            override fun onCreate(db: SupportSQLiteDatabase) = original.onCreate(db)
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) =
+                original.onUpgrade(db, oldVersion, newVersion)
+            override fun onDowngrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) =
+                original.onDowngrade(db, oldVersion, newVersion)
+            override fun onOpen(db: SupportSQLiteDatabase) = original.onOpen(db)
+            override fun onCorruption(db: SupportSQLiteDatabase) {
+                throw SQLiteDatabaseCorruptException("Database corruption detected; original files retained")
             }
-            return false
         }
-
-        private fun deleteDatabaseFiles(context: Context) {
-            instance?.close()
-            instance = null
-
-            val databaseFile = context.getDatabasePath("outflow.db")
-            databaseFile.parentFile
-                ?.listFiles()
-                ?.filter { file -> file.name.startsWith(databaseFile.name) }
-                ?.forEach { file ->
-                    if (!file.delete()) {
-                        Log.w(TAG, "Failed to delete corrupted database file: ${file.absolutePath}")
-                    }
-                }
-        }
+        return FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(configuration.context)
+                .name(configuration.name).callback(safe)
+                .noBackupDirectory(configuration.useNoBackupDirectory)
+                .allowDataLossOnRecovery(false).build()
+        )
     }
 }
