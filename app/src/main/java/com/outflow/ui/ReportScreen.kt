@@ -131,7 +131,7 @@ fun ReportScreen(
                     fontSize = 14.sp
                 )
             } else {
-                report.lifetimeSpend.take(8).forEach { entry ->
+                report.lifetimeSpend.forEach { entry ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,

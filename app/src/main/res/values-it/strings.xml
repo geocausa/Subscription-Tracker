@@ -202,4 +202,11 @@
     <string name="full_backup_failed">Operazione non riuscita. Controlla il file e lo spazio disponibile.</string>
     <string name="full_backup_restored">Ripristinati %1$d abbonamenti e %2$d pagamenti.</string>
     <string name="full_backup_restored_reminder_warning">Ripristinati %1$d abbonamenti e %2$d pagamenti. Alcuni promemoria non sono stati programmati.</string>
+    <string name="operation_failed">Operazione non riuscita. I dati sono stati conservati ove possibile.</string>
+    <string name="csv_backup_saved">Backup CSV salvato.</string>
+    <string name="csv_backup_invalid">Il CSV contiene %1$d record non validi. Nulla è stato sostituito.</string>
+    <string name="backup_result_channel">Risultati del backup</string>
+    <string name="database_open_failed">Impossibile aprire il database</string>
+    <string name="database_open_failed_body">I file del database esistenti sono stati conservati. Non disinstallare l’app e non cancellare i dati. Libera spazio se necessario e riprova.</string>
+    <string name="database_retry">Riprova</string>
 </resources>

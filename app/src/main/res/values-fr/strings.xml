@@ -202,4 +202,11 @@
     <string name="full_backup_failed">Échec de la sauvegarde. Vérifiez le fichier et le stockage disponible.</string>
     <string name="full_backup_restored">%1$d abonnements et %2$d paiements restaurés.</string>
     <string name="full_backup_restored_reminder_warning">%1$d abonnements et %2$d paiements restaurés. Certains rappels ne sont pas programmés.</string>
+    <string name="operation_failed">Échec de l’opération. Vos données ont été conservées dans la mesure du possible.</string>
+    <string name="csv_backup_saved">Sauvegarde CSV enregistrée.</string>
+    <string name="csv_backup_invalid">Le CSV contient %1$d enregistrements invalides. Rien ne fut remplacé.</string>
+    <string name="backup_result_channel">Résultats des sauvegardes</string>
+    <string name="database_open_failed">Impossible d’ouvrir la base de données</string>
+    <string name="database_open_failed_body">Les fichiers existants ont été conservés. Ne désinstallez pas l’application et ne supprimez pas ses données. Libérez de l’espace si nécessaire et réessayez.</string>
+    <string name="database_retry">Réessayer</string>
 </resources>

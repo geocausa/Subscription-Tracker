@@ -39,32 +39,27 @@ data class Subscription(
     val daysUntilRenewal: Long
         get() = ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(renewalDate))
 
-    fun nextRenewalAfter(date: String): String {
-        val today = LocalDate.now()
-        var next = if (period == BillingPeriod.MONTHLY) {
-            nextMonthlyRenewal(LocalDate.parse(date), billingDay ?: billingDayFromDate(date))
-        } else {
-            LocalDate.parse(date).plusYears(1)
+    fun nextRenewalAfter(date: String, today: LocalDate = LocalDate.now()): String {
+        val base = LocalDate.parse(date)
+        val anchor = billingDay ?: base.dayOfMonth
+        fun at(month: YearMonth) = month.atDay(anchor.coerceAtMost(month.lengthOfMonth()))
+        var month = YearMonth.from(base).plusMonths(if (period == BillingPeriod.MONTHLY) 1 else 12)
+        val target = YearMonth.from(today)
+        if (month < target) {
+            val months = ChronoUnit.MONTHS.between(month, target)
+            month = if (period == BillingPeriod.MONTHLY) target else month.plusMonths((months / 12) * 12)
         }
-
+        var next = at(month)
         while (!next.isAfter(today)) {
-            next = if (period == BillingPeriod.MONTHLY) {
-                nextMonthlyRenewal(next, billingDay ?: billingDayFromDate(date))
-            } else {
-                next.plusYears(1)
-            }
+            month = month.plusMonths(if (period == BillingPeriod.MONTHLY) 1 else 12)
+            next = at(month)
         }
-
         return next.toString()
     }
 
     companion object {
         fun billingDayFromDate(date: String): Int = LocalDate.parse(date).dayOfMonth
 
-        private fun nextMonthlyRenewal(currentDate: LocalDate, billingDay: Int): LocalDate {
-            val nextMonth = YearMonth.from(currentDate).plusMonths(1)
-            return nextMonth.atDay(billingDay.coerceAtMost(nextMonth.lengthOfMonth()))
-        }
     }
 }
 

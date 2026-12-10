@@ -1,6 +1,11 @@
 package com.outflow.notifications
 
 import android.app.NotificationChannel
+import android.app.PendingIntent
+import android.content.Intent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import com.outflow.MainActivity
 import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioAttributes
@@ -45,6 +50,7 @@ object NotificationHelper {
     fun scheduleReminder(context: Context, subscription: Subscription) {
         if (subscription.reminderMinutes == 0) {
             cancelReminder(context, subscription.id)
+            cancelTrialReminder(context, subscription.id)
             return
         }
 
@@ -57,8 +63,8 @@ object NotificationHelper {
         val now = LocalDateTime.now()
         val today = LocalDate.now()
         if (triggerDateTime.isBefore(now) && renewalDate.isBefore(today)) {
-            return
-        }
+            cancelReminder(context, subscription.id)
+        } else {
 
         val delayMillis = if (triggerDateTime.isBefore(now)) {
             0L
@@ -87,6 +93,8 @@ object NotificationHelper {
                 .addTag("reminder_${subscription.id}")
                 .build()
         )
+
+        }
 
         if (subscription.isTrial && !subscription.trialEndsOn.isNullOrBlank()) {
             val trialTrigger = LocalDateTime.of(
@@ -122,6 +130,8 @@ object NotificationHelper {
                         .addTag("trial_${subscription.id}")
                         .build()
                 )
+            } else {
+                cancelTrialReminder(context, subscription.id)
             }
         } else {
             cancelTrialReminder(context, subscription.id)
@@ -130,10 +140,12 @@ object NotificationHelper {
 
     fun cancelReminder(context: Context, subscriptionId: Long) {
         WorkManager.getInstance(context).cancelUniqueWork("reminder_${subscriptionId}")
+        NotificationManagerCompat.from(context).cancel("renewal_$subscriptionId", 0)
     }
 
     fun cancelTrialReminder(context: Context, subscriptionId: Long) {
         WorkManager.getInstance(context).cancelUniqueWork("trial_${subscriptionId}")
+        NotificationManagerCompat.from(context).cancel("trial_$subscriptionId", 0)
     }
 
     /**
@@ -161,6 +173,32 @@ object NotificationHelper {
 
     fun cancelBackupReminder(context: Context) {
         WorkManager.getInstance(context).cancelUniqueWork(BACKUP_REMINDER_WORK_NAME)
+    }
+
+    /** Completion feedback is best-effort; the in-app result is always displayed. */
+    fun notifyBackupResult(context: Context, message: String) {
+        try {
+            val manager = NotificationManagerCompat.from(context)
+            if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) return
+            if (!manager.areNotificationsEnabled()) return
+            val channel = "backup_results"
+            val system = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            system.createNotificationChannel(NotificationChannel(
+                channel, context.getString(R.string.backup_result_channel), NotificationManager.IMPORTANCE_DEFAULT
+            ))
+            val intent = Intent(context, MainActivity::class.java)
+            val pending = PendingIntent.getActivity(context, 900_002, intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            manager.notify("backup_result", 0, NotificationCompat.Builder(context, channel)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.getString(R.string.backup_result_channel))
+                .setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setAutoCancel(true).setContentIntent(pending).build())
+        } catch (_: Exception) {
+            // Notification permission, channel or service failure must not change the backup outcome.
+        }
     }
 
     fun ensureBackupChannel(context: Context): String {

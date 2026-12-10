@@ -22,3 +22,5 @@ keystore.properties
 
 *.p12
 *.pfx
+
+/.kotlin/

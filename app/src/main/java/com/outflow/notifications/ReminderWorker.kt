@@ -9,6 +9,9 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.outflow.MainActivity
 import com.outflow.R
+import com.outflow.data.OutflowDatabase
+import android.net.Uri
+import java.time.LocalDate
 
 class ReminderWorker(
     private val context: Context,
@@ -30,25 +33,34 @@ class ReminderWorker(
 
     override suspend fun doWork(): Result {
         val id = inputData.getLong(KEY_SUB_ID, 0L)
-        val name = inputData.getString(KEY_SUB_NAME) ?: return Result.failure()
-        val renewalDate = inputData.getString(KEY_RENEWAL_DATE) ?: return Result.failure()
-        val price = inputData.getDouble(KEY_PRICE, 0.0)
-        val period = inputData.getString(KEY_PERIOD) ?: "MONTHLY"
-        val vibrate = inputData.getBoolean(KEY_VIBRATE, true)
-        val sound = inputData.getBoolean(KEY_SOUND, true)
-        val currency = inputData.getString(KEY_CURRENCY) ?: "£"
         val isTrial = inputData.getBoolean(KEY_IS_TRIAL, false)
-
-        val notificationId = (id and 0x7FFFFFFF).toInt()
+        val current = try { OutflowDatabase.getInstance(context).subscriptionDao().getById(id) }
+            catch (_: Exception) { return Result.retry() } ?: return Result.success()
+        if (current.reminderMinutes == 0) return Result.success()
+        val renewalDate = if (isTrial) {
+            if (!current.isTrial) return Result.success()
+            current.trialEndsOn ?: return Result.success()
+        } else current.renewalDate
+        if (renewalDate != inputData.getString(KEY_RENEWAL_DATE)) return Result.success()
+        if (LocalDate.parse(renewalDate).isBefore(LocalDate.now())) return Result.success()
+        val name = current.name
+        val price = current.price
+        val period = current.period.name
+        val vibrate = current.useVibration
+        val sound = current.useSound
+        val currency = current.currency
+        val tag = if (isTrial) "trial_$id" else "renewal_$id"
+        val notificationId = 0
         val periodLabel = if (period == "YEARLY") {
             context.getString(R.string.period_year_word)
         } else {
             context.getString(R.string.period_month_word)
         }
-        val priceLabel = "$currency%.2f".format(price)
+        val priceLabel = currency + "%.2f".format(price)
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            data = Uri.parse("outflow://reminder/$tag")
             if (!isTrial) {
                 putExtra(EXTRA_NOTIFIED_SUB_ID, id)
             }
@@ -86,10 +98,11 @@ class ReminderWorker(
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setVibrate(if (vibrate) longArrayOf(0, 500, 200, 500) else longArrayOf(0))
 
         try {
-            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
+            NotificationManagerCompat.from(context).notify(tag, notificationId, builder.build())
         } catch (_: SecurityException) {
             return Result.success()
         }

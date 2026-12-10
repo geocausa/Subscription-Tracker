@@ -9,6 +9,8 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.outflow.MainActivity
 import com.outflow.R
+import com.outflow.data.PreferenceManager
+import java.time.LocalDateTime
 
 class BackupReminderWorker(
     private val context: Context,
@@ -16,6 +18,10 @@ class BackupReminderWorker(
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
+        val settings = PreferenceManager(context).getSettings()
+        if (!settings.backupRemindersEnabled) return Result.success()
+        val last = settings.lastBackupAt?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
+        if (last != null && last.isAfter(LocalDateTime.now().minusDays(7))) return Result.success()
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
         }

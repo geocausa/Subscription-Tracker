@@ -68,7 +68,8 @@ import com.outflow.data.Subscription
 import com.outflow.data.SubscriptionNormalization
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
+import java.time.ZoneOffset
+import com.outflow.data.SubscriptionValidation
 import java.util.Locale
 
 private val ReminderOptions = listOf(
@@ -135,7 +136,7 @@ fun AddEditSheet(
     if (showDatePicker) {
         val datePickerState = rememberDatePickerState(
             initialSelectedDateMillis = LocalDate.parse(renewalDate)
-                .atStartOfDay(ZoneId.systemDefault())
+                .atStartOfDay(ZoneOffset.UTC)
                 .toInstant()
                 .toEpochMilli()
         )
@@ -145,7 +146,7 @@ fun AddEditSheet(
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let {
                         renewalDate = Instant.ofEpochMilli(it)
-                            .atZone(ZoneId.systemDefault())
+                            .atZone(ZoneOffset.UTC)
                             .toLocalDate()
                             .toString()
                         userPickedDate = true
@@ -190,7 +191,7 @@ fun AddEditSheet(
     if (showTrialDatePicker) {
         val trialDatePickerState = rememberDatePickerState(
             initialSelectedDateMillis = LocalDate.parse(trialEndsOn)
-                .atStartOfDay(ZoneId.systemDefault())
+                .atStartOfDay(ZoneOffset.UTC)
                 .toInstant()
                 .toEpochMilli()
         )
@@ -200,7 +201,7 @@ fun AddEditSheet(
                 TextButton(onClick = {
                     trialDatePickerState.selectedDateMillis?.let {
                         trialEndsOn = Instant.ofEpochMilli(it)
-                            .atZone(ZoneId.systemDefault())
+                            .atZone(ZoneOffset.UTC)
                             .toLocalDate()
                             .toString()
                     }
@@ -480,8 +481,8 @@ fun AddEditSheet(
                 singleLine = false
             )
 
-            val nameValid = selectedPreset != null || customName.isNotBlank()
-            val priceValid = priceText.toDoubleOrNull()?.let { it >= 0.0 } == true
+            val nameValid = selectedPreset != null || SubscriptionValidation.validName(customName.trim())
+            val priceValid = priceText.toDoubleOrNull()?.let(SubscriptionValidation::validMoney) == true
 
             Box(
                 modifier = Modifier

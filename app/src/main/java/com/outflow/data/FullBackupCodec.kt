@@ -145,19 +145,13 @@ internal object FullBackupCodec {
         val ids = HashSet<Long>()
         b.subscriptions.forEach { s ->
             require(s.id in 1 until Long.MAX_VALUE && ids.add(s.id)) { "Invalid or duplicate subscription ID" }
-            require(s.name.isNotBlank() && s.name.length <= 2000 && s.currency.isNotBlank() && s.currency.length <= 64)
-            require(s.price.isFinite() && s.price >= 0)
-            require(s.reminderMinutes >= 0 && s.reminderHour in 0..23 && s.reminderMinute in 0..59)
-            require(s.billingDay == null || s.billingDay in 1..31)
-            require(s.colorHex.matches(Regex("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?")))
-            validDate(s.renewalDate)
-            s.trialEndsOn?.let(::validDate)
+            SubscriptionValidation.requireValid(s)
         }
         val historyIds = HashSet<Long>()
         b.history.forEach { h ->
             require(h.id in 1 until Long.MAX_VALUE && historyIds.add(h.id))
             require(h.subscriptionId in ids) { "History references missing subscription" }
-            require(h.amountPaid.isFinite() && h.amountPaid >= 0 && h.currency.isNotBlank() && h.currency.length <= 64)
+            require(SubscriptionValidation.validMoney(h.amountPaid) && SubscriptionValidation.validCurrency(h.currency))
             validDate(h.confirmedOn)
         }
         val s = b.settings

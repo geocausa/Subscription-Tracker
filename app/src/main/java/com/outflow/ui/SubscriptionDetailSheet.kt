@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import com.outflow.R
 import com.outflow.data.BillingPeriod
 import com.outflow.data.RenewalHistory
+import com.outflow.data.totalsByCurrency
 import com.outflow.data.Subscription
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -43,8 +44,7 @@ fun SubscriptionDetailSheet(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val themeSpec = outflowThemeSpec()
-    val totalPaid = history.sumOf { it.amountPaid }
-    val spendCurrency = history.firstOrNull()?.currency ?: subscription.currency
+    val totals = history.totalsByCurrency().ifEmpty { mapOf(subscription.currency to 0.0) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -101,7 +101,7 @@ fun SubscriptionDetailSheet(
             )
             DetailStatCard(
                 title = stringResource(R.string.details_lifetime_spend),
-                primary = currencyAmount(spendCurrency, totalPaid),
+                primary = totals.entries.joinToString("\n") { (currency, amount) -> currencyAmount(currency, amount) },
                 secondary = stringResource(R.string.details_renewal_count, history.size)
             )
 

@@ -9,9 +9,11 @@ internal object CsvRecords {
         val input = PushbackReader(reader, 1)
         val record = StringBuilder()
         var quoted = false
+        var count = 0
         while (true) {
             val code = input.read()
             if (code == -1) break
+            require(++count <= 16 * 1024 * 1024) { "CSV exceeds size limit" }
             val char = code.toChar()
             when {
                 char == '"' -> {

@@ -9,6 +9,18 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.outflow.data.OutflowDatabase
+import com.outflow.data.FullBackupStore
+import androidx.compose.material3.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -30,6 +42,7 @@ import com.outflow.ui.SubscriptionViewModel
 import com.outflow.util.CrashHandler
 
 class MainActivity : ComponentActivity() {
+    private var appReady = false
     private val viewModel: SubscriptionViewModel by viewModels()
 
     private val requestPermissionLauncher = registerForActivityResult(
@@ -54,6 +67,48 @@ class MainActivity : ComponentActivity() {
             isAppearanceLightNavigationBars = false
         }
 
+        setContent {
+            OutflowTheme(appTheme = PreferenceManager(this@MainActivity).getSettings().appTheme) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+        }
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val db = OutflowDatabase.getInstance(applicationContext)
+                    FullBackupStore(applicationContext, db, PreferenceManager(applicationContext))
+                        .reconcileInterruptedRestore()
+                }
+            }
+            if (result.isFailure) {
+                android.util.Log.e("Outflow", "Database open failed; no destructive recovery", result.exceptionOrNull())
+                setContent {
+                    OutflowTheme(appTheme = PreferenceManager(this@MainActivity).getSettings().appTheme) {
+                        Surface(Modifier.fillMaxSize()) {
+                            Column(
+                                Modifier.fillMaxSize().padding(24.dp),
+                                verticalArrangement = Arrangement.Center,
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(stringResource(R.string.database_open_failed), style = MaterialTheme.typography.headlineSmall)
+                                Spacer(Modifier.height(16.dp))
+                                Text(stringResource(R.string.database_open_failed_body))
+                                Spacer(Modifier.height(16.dp))
+                                Button(onClick = { recreate() }) { Text(stringResource(R.string.database_retry)) }
+                            }
+                        }
+                    }
+                }
+                return@launch
+            }
+            showApp()
+        }
+    }
+
+    private fun showApp() {
+        appReady = true
         NotificationHelper.createChannel(this)
         // Phase 6 — apply the user's preference rather than unconditionally scheduling.
         // If the user turned the weekly backup nudge off (default), this cancels any
@@ -117,6 +172,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        if (!appReady) return
         val notifiedId = intent.getLongExtra(ReminderWorker.EXTRA_NOTIFIED_SUB_ID, -1L)
         if (notifiedId != -1L) {
             viewModel.markNotified(notifiedId)

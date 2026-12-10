@@ -202,4 +202,11 @@
     <string name="full_backup_failed">Backup operation failed. Check the file and available storage.</string>
     <string name="full_backup_restored">Restored %1$d subscriptions and %2$d payments.</string>
     <string name="full_backup_restored_reminder_warning">Restored %1$d subscriptions and %2$d payments. Some reminders could not be scheduled.</string>
+    <string name="operation_failed">Operation failed. Your data has been retained where possible.</string>
+    <string name="csv_backup_saved">CSV backup saved.</string>
+    <string name="csv_backup_invalid">CSV contains %1$d invalid records. Nothing was replaced.</string>
+    <string name="backup_result_channel">Backup results</string>
+    <string name="database_open_failed">Cannot open database</string>
+    <string name="database_open_failed_body">Your existing database files have been retained. Do not uninstall or clear app storage. Free some space if needed and retry.</string>
+    <string name="database_retry">Retry</string>
 </resources>

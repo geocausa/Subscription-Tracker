@@ -202,4 +202,11 @@
     <string name="full_backup_failed">Operațiune eșuată. Verifică fișierul și spațiul disponibil.</string>
     <string name="full_backup_restored">Au fost restaurate %1$d abonamente și %2$d plăți.</string>
     <string name="full_backup_restored_reminder_warning">Au fost restaurate %1$d abonamente și %2$d plăți. Unele mementouri nu au putut fi programate.</string>
+    <string name="operation_failed">Operațiune eșuată. Datele au fost păstrate unde a fost posibil.</string>
+    <string name="csv_backup_saved">Copia CSV a fost salvată.</string>
+    <string name="csv_backup_invalid">CSV conține %1$d înregistrări nevalide. Nimic nu a fost înlocuit.</string>
+    <string name="backup_result_channel">Rezultatele copiilor</string>
+    <string name="database_open_failed">Baza de date nu poate fi deschisă</string>
+    <string name="database_open_failed_body">Fișierele bazei de date au fost păstrate. Nu dezinstala aplicația și nu șterge datele. Eliberează spațiu dacă este necesar și încearcă din nou.</string>
+    <string name="database_retry">Reîncearcă</string>
 </resources>

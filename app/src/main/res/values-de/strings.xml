@@ -202,4 +202,11 @@
     <string name="full_backup_failed">Sicherung fehlgeschlagen. Prüfe die Datei und den freien Speicher.</string>
     <string name="full_backup_restored">%1$d Abos und %2$d Zahlungen wiederhergestellt.</string>
     <string name="full_backup_restored_reminder_warning">%1$d Abos und %2$d Zahlungen wiederhergestellt. Einige Erinnerungen konnten nicht geplant werden.</string>
+    <string name="operation_failed">Vorgang fehlgeschlagen. Deine Daten wurden nach Möglichkeit erhalten.</string>
+    <string name="csv_backup_saved">CSV-Sicherung gespeichert.</string>
+    <string name="csv_backup_invalid">CSV enthält %1$d ungültige Einträge. Nichts wurde ersetzt.</string>
+    <string name="backup_result_channel">Sicherungsergebnisse</string>
+    <string name="database_open_failed">Datenbank kann nicht geöffnet werden</string>
+    <string name="database_open_failed_body">Deine vorhandenen Datenbankdateien wurden erhalten. Deinstalliere die App nicht und lösche keine App-Daten. Gib bei Bedarf Speicher frei und versuche es erneut.</string>
+    <string name="database_retry">Erneut versuchen</string>
 </resources>

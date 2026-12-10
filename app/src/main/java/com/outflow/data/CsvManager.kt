@@ -3,7 +3,7 @@ package com.outflow.data
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.util.Log
+import android.util.AtomicFile
 import androidx.core.content.FileProvider
 import com.outflow.R
 import java.io.File
@@ -16,7 +16,6 @@ data class CsvImportResult(
 )
 
 object CsvManager {
-    private const val TAG = "CsvManager"
     private const val Header = "name,icon,colorHex,price,period,renewalDate,currency,reminderMinutes,reminderHour,reminderMinute,useVibration,useSound,category,isTrial,trialEndsOn,isPaidByOthers,presetId,billingDay,notes"
     private const val PreImportBackupFileName = "pre_import_backup.csv"
 
@@ -44,7 +43,7 @@ object CsvManager {
     }
 
     fun exportToUri(context: Context, subscriptions: List<Subscription>, uri: Uri) {
-        context.contentResolver.openOutputStream(uri)?.use { stream ->
+        requireNotNull(context.contentResolver.openOutputStream(uri, "wt")) { "Cannot open backup output" }.use { stream ->
             stream.bufferedWriter().use { writer ->
                 writeCsv(writer, subscriptions)
             }
@@ -54,17 +53,17 @@ object CsvManager {
     fun import(context: Context, uri: Uri): CsvImportResult {
         val result = mutableListOf<Subscription>()
         var skippedRows = 0
-        context.contentResolver.openInputStream(uri)?.use { stream ->
+        requireNotNull(context.contentResolver.openInputStream(uri)) { "Cannot open CSV input" }.use { stream ->
             stream.bufferedReader().use { reader ->
-                CsvRecords.read(reader).drop(1).forEachIndexed { index, line ->
-                    val rowNumber = index + 2
-                    runCatching { parseCsvRow(line) }
-                        .onSuccess(result::add)
-                        .onFailure { error ->
-                            skippedRows++
-                            val reason = error.message ?: error::class.java.simpleName
-                            Log.w(TAG, "skipped row $rowNumber: $reason")
-                        }
+                val records = CsvRecords.read(reader).iterator()
+                require(records.hasNext()) { "Missing CSV header" }
+                val expectedColumns = validateHeader(records.next())
+                while (records.hasNext()) {
+                    val row = records.next()
+                    if (row.isBlank()) continue
+                    require(result.size + skippedRows < 100_000) { "Too many CSV records" }
+                    try { result.add(parseCsvRow(row, expectedColumns)) }
+                    catch (_: Exception) { skippedRows++ }
                 }
             }
         }
@@ -74,9 +73,28 @@ object CsvManager {
         )
     }
 
+    internal fun validateHeader(header: String): Int {
+        val actual = header.removePrefix("\uFEFF").split(',')
+        val expected = Header.split(',')
+        require(actual.size in 12..expected.size && actual == expected.take(actual.size)) {
+            "Unrecognised CSV header"
+        }
+        return actual.size
+    }
+
     fun writePreImportBackup(context: Context, subscriptions: List<Subscription>): Uri {
         val file = preImportBackupFile(context)
-        writeCsvFile(file, subscriptions)
+        val atomic = AtomicFile(file)
+        val stream = atomic.startWrite()
+        try {
+            val writer = stream.bufferedWriter()
+            writeCsv(writer, subscriptions)
+            writer.flush()
+            atomic.finishWrite(stream)
+        } catch (error: Throwable) {
+            atomic.failWrite(stream)
+            throw error
+        }
         return Uri.fromFile(file)
     }
 
@@ -108,21 +126,21 @@ object CsvManager {
         return listOf(
             quoted(subscription.name),
             quoted(subscription.icon),
-            subscription.colorHex,
+            quoted(subscription.colorHex),
             subscription.price.toString(),
             subscription.period.name,
             subscription.renewalDate,
-            subscription.currency,
+            quoted(subscription.currency),
             subscription.reminderMinutes.toString(),
             subscription.reminderHour.toString(),
             subscription.reminderMinute.toString(),
             subscription.useVibration.toString(),
             subscription.useSound.toString(),
-            subscription.category,
+            quoted(subscription.category),
             subscription.isTrial.toString(),
             safeTrialEndsOn,
             subscription.isPaidByOthers.toString(),
-            subscription.presetId.orEmpty(),
+            quoted(subscription.presetId.orEmpty()),
             (subscription.billingDay ?: Subscription.billingDayFromDate(subscription.renewalDate)).toString(),
             quoted(subscription.notes.orEmpty())
         ).joinToString(",")
@@ -130,10 +148,10 @@ object CsvManager {
 
     private fun quoted(value: String): String = "\"${value.replace("\"", "\"\"")}\""
 
-    internal fun parseCsvRow(row: String): Subscription {
+    internal fun parseCsvRow(row: String, expectedColumns: Int? = null): Subscription {
         require(row.isNotBlank()) { "row is blank" }
         val fields = splitCsvRow(row)
-        require(fields.size >= 12) { "expected at least 12 columns, found ${fields.size}" }
+        require(fields.size in 12..19 && (expectedColumns == null || fields.size == expectedColumns)) { "invalid number of columns" }
 
         val price = fields[3].toDoubleOrNull()
             ?: error("price '${fields[3]}' is not a number")
@@ -170,7 +188,7 @@ object CsvManager {
                 billingDay = billingDay,
                 notes = fields.getOrNull(18)?.takeUnless { it.isBlank() }
             )
-        )
+        ).also(SubscriptionValidation::requireValid)
     }
 
     private fun parseOptionalInt(
@@ -216,27 +234,43 @@ object CsvManager {
         val fields = mutableListOf<String>()
         val current = StringBuilder()
         var inQuotes = false
+        var closedQuote = false
+        var atStart = true
         var index = 0
-
-        while (index < row.length) {
-            val char = row[index]
-            when {
-                char == '"' && inQuotes && index + 1 < row.length && row[index + 1] == '"' -> {
-                    current.append('"')
-                    index++
-                }
-                char == '"' -> inQuotes = !inQuotes
-                char == ',' && !inQuotes -> {
-                    fields.add(current.toString())
-                    current.clear()
-                }
-                else -> current.append(char)
-            }
-            index++
+        fun endField() {
+            fields.add(current.toString())
+            current.clear()
+            closedQuote = false
+            atStart = true
         }
-
+        while (index < row.length) {
+            val char = row[index++]
+            if (inQuotes) {
+                if (char == '"') {
+                    if (index < row.length && row[index] == '"') {
+                        current.append('"')
+                        index++
+                    } else {
+                        inQuotes = false
+                        closedQuote = true
+                    }
+                } else current.append(char)
+            } else if (char == ',') {
+                endField()
+            } else {
+                require(!closedQuote) { "Unexpected character after closing quote" }
+                if (char == '"') {
+                    require(atStart) { "Quote in unquoted field" }
+                    inQuotes = true
+                } else {
+                    require(char != '\n' && char != '\r') { "Unexpected line break" }
+                    current.append(char)
+                }
+                atStart = false
+            }
+        }
         require(!inQuotes) { "unterminated quoted field" }
-        fields.add(current.toString())
+        endField()
         return fields
     }
 }

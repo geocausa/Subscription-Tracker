@@ -21,6 +21,8 @@ import com.outflow.data.PreferenceManager
 import com.outflow.data.RenewalHistory
 import com.outflow.data.Subscription
 import com.outflow.data.SubscriptionRepository
+import com.outflow.data.confirmRenewal
+import com.outflow.data.totalsByCurrency
 import com.outflow.data.VibrationPattern
 import com.outflow.notifications.NotificationHelper
 import com.outflow.util.CrashHandler
@@ -118,7 +120,6 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
     private val importMessage = MutableStateFlow<String?>(null)
     private val searchQuery = MutableStateFlow("")
     private val settings = MutableStateFlow(preferences.getSettings())
-    private val historySnapshot = MutableStateFlow<List<RenewalHistory>>(emptyList())
     private val crashLogPresent = MutableStateFlow(CrashHandler.lastCrashLog(app) != null)
 
     // Precomputed (language -> storageKey -> localized label) lookup, built once at
@@ -148,19 +149,10 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    // Snapshot of renewal history flows combined with the manual override snapshot.
-    // If a write-triggered refresh happened, we prefer that snapshot; otherwise we use the DB flow.
-    private val effectiveHistoryState = combine(
-        repository.allRenewalHistory,
-        historySnapshot
-    ) { dbHistory, manualHistory ->
-        if (manualHistory.isNotEmpty()) manualHistory else dbHistory
-    }
-
     val uiState: StateFlow<HomeUiState> = combine(
         visibleInputs,
         settings,
-        effectiveHistoryState,
+        repository.allRenewalHistory,
         crashLogPresent
     ) { inputs, appSettings, effectiveHistory, hasCrash ->
         val today = LocalDate.now()
@@ -197,7 +189,7 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
             hasPreImportBackup = CsvManager.hasPreImportBackup(app),
             hasCrashLog = hasCrash
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(settings = preferences.getSettings()))
 
     fun markNotified(subscriptionId: Long) {
         notifiedIds.value = notifiedIds.value + subscriptionId
@@ -210,22 +202,13 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
 
     fun renewSubscription(subscription: Subscription) = viewModelScope.launch {
         mutationLock.withLock {
-            repository.addRenewalHistory(
-                RenewalHistory(
-                    subscriptionId = subscription.id,
-                    confirmedOn = LocalDate.now().toString(),
-                    amountPaid = subscription.price,
-                    currency = subscription.currency,
-                    period = subscription.period
-                )
-            )
-            historySnapshot.value = repository.allRenewalHistory.first()
-            val updated = subscription.copy(
-                renewalDate = subscription.nextRenewalAfter(subscription.renewalDate),
-                isTrial = false,
-                trialEndsOn = null
-            )
-            repository.update(updated)
+            val updated = try { database.confirmRenewal(subscription) }
+                catch (error: Exception) {
+                    Log.e(TAG, "Renewal failed", error)
+                    publishImportMessage(getApplication<Application>().getString(R.string.operation_failed))
+                    return@withLock
+                } ?: return@withLock
+            dismissedIds.value = dismissedIds.value - updated.id
             notifiedIds.value = notifiedIds.value - updated.id
             NotificationHelper.cancelReminder(getApplication(), updated.id)
             NotificationHelper.cancelTrialReminder(getApplication(), updated.id)
@@ -252,24 +235,24 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteSubscription(subscription: Subscription) = viewModelScope.launch {
         mutationLock.withLock {
             notifiedIds.value = notifiedIds.value - subscription.id
-            repository.deleteRenewalHistoryForSubscription(subscription.id)
-            historySnapshot.value = repository.allRenewalHistory.first()
-            repository.delete(subscription)
+            database.withTransaction {
+                repository.deleteRenewalHistoryForSubscription(subscription.id)
+                repository.delete(subscription)
+            }
             NotificationHelper.cancelReminder(getApplication(), subscription.id)
             NotificationHelper.cancelTrialReminder(getApplication(), subscription.id)
         }
     }
 
-    fun exportCsvToUri(context: Context, uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
-        mutationLock.withLock {
-            val subscriptions = repository.allSubscriptions.first()
-            CsvManager.exportToUri(context, subscriptions, uri)
-            val backupAt = LocalDateTime.now().toString()
-            preferences.setLastBackupAt(backupAt)
-            withContext(Dispatchers.Main) {
-                settings.value = settings.value.copy(lastBackupAt = backupAt)
-            }
-        }
+    fun exportCsvToUri(uri: Uri) = launchBackupOperation { context ->
+        val subscriptions = repository.allSubscriptions.first()
+        CsvManager.exportToUri(context, subscriptions, uri)
+        val backupAt = LocalDateTime.now().toString()
+        preferences.setLastBackupAt(backupAt)
+        settings.value = preferences.getSettings()
+        val message = context.getString(R.string.csv_backup_saved)
+        publishImportMessage(message)
+        NotificationHelper.notifyBackupResult(context, message)
     }
 
     fun importCsv(context: Context, uri: Uri) = launchBackupOperation {
@@ -286,7 +269,9 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
         fullBackupStore.write(uri, snapshot.copy(settings = snapshot.settings.copy(lastBackupAt = timestamp)))
         preferences.setLastBackupAt(timestamp)
         settings.value = preferences.getSettings()
-        publishImportMessage(context.getString(R.string.full_backup_saved))
+        val message = context.getString(R.string.full_backup_saved)
+        publishImportMessage(message)
+        NotificationHelper.notifyBackupResult(context, message)
     }
 
     fun importFullBackup(uri: Uri) = launchBackupOperation { context ->
@@ -308,7 +293,9 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
                 throw error
             } catch (error: Exception) {
                 Log.e(TAG, "Full backup operation failed", error)
-                publishImportMessage(context.getString(R.string.full_backup_failed))
+                val message = context.getString(R.string.full_backup_failed)
+                publishImportMessage(message)
+                NotificationHelper.notifyBackupResult(context, message)
             } finally {
                 _hasFullRecovery.value = fullBackupStore.hasRecovery()
                 _backupBusy.value = false
@@ -319,7 +306,6 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun restoreFull(context: Context, backup: FullBackup) {
         val previous = fullBackupStore.restore(backup)
         _hasFullRecovery.value = true
-        historySnapshot.value = emptyList()
         dismissedIds.value = emptySet()
         notifiedIds.value = emptySet()
         settings.value = preferences.getSettings()
@@ -423,9 +409,9 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
         crashLogPresent.value = false
     }
 
-    fun resetDatabase() = viewModelScope.launch(Dispatchers.IO) {
-        mutationLock.withLock {
-            val context = getApplication<Application>()
+    fun resetDatabase() = launchBackupOperation { context ->
+            fullBackupStore.saveRecovery(fullBackupStore.snapshot())
+            _hasFullRecovery.value = true
             repository.allSubscriptions.first().forEach { subscription ->
                 NotificationHelper.cancelReminder(context, subscription.id)
                 NotificationHelper.cancelTrialReminder(context, subscription.id)
@@ -435,16 +421,18 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
                 repository.deleteAllSubscriptions()
             }
             CrashHandler.clearCrashLogs(context)
-            historySnapshot.value = emptyList()
             dismissedIds.value = emptySet()
             notifiedIds.value = emptySet()
             importMessage.value = null
             crashLogPresent.value = false
-        }
     }
 
     private suspend fun importCsvInternal(context: Context, uri: Uri) {
         val parsed = CsvManager.import(context, uri)
+        if (parsed.skippedRows > 0) {
+            publishImportMessage(context.getString(R.string.csv_backup_invalid, parsed.skippedRows))
+            return
+        }
         if (parsed.subscriptions.isEmpty()) {
             publishImportMessage(context.getString(R.string.import_empty))
             return
@@ -477,19 +465,27 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
+        var remindersOk = true
+        fun reconcile(action: () -> Unit) {
+            try { action() } catch (error: Exception) {
+                remindersOk = false
+                Log.w(TAG, "Reminder reconciliation after CSV restore failed", error)
+            }
+        }
         existingSubscriptions.forEach { subscription ->
-            NotificationHelper.cancelReminder(context, subscription.id)
-            NotificationHelper.cancelTrialReminder(context, subscription.id)
+            reconcile { NotificationHelper.cancelReminder(context, subscription.id) }
+            reconcile { NotificationHelper.cancelTrialReminder(context, subscription.id) }
         }
 
-        historySnapshot.value = emptyList()
         dismissedIds.value = emptySet()
         notifiedIds.value = emptySet()
         insertedSubscriptions.forEach { subscription ->
-            NotificationHelper.scheduleReminder(context, subscription)
+            reconcile { NotificationHelper.scheduleReminder(context, subscription) }
         }
 
-        val message = if (importResult.skippedRows > 0) {
+        val message = if (!remindersOk) {
+            context.getString(R.string.full_backup_restored_reminder_warning, insertedSubscriptions.size, 0)
+        } else if (importResult.skippedRows > 0) {
             context.getString(
                 R.string.import_success_with_skips,
                 insertedSubscriptions.size,
@@ -555,17 +551,13 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
         val subscriptionLookup = subscriptions.associateBy { it.id }
         val lifetimeSpend = renewalHistory
             .groupBy { it.subscriptionId }
-            .mapNotNull { (subscriptionId, entries) ->
-                val subscription = subscriptionLookup[subscriptionId] ?: return@mapNotNull null
-                SubscriptionLifetimeSpend(
-                    subscriptionId = subscriptionId,
-                    name = subscription.name,
-                    icon = subscription.icon,
-                    currency = entries.firstOrNull()?.currency ?: subscription.currency,
-                    totalPaid = entries.sumOf { it.amountPaid }
-                )
+            .flatMap { (subscriptionId, entries) ->
+                val subscription = subscriptionLookup[subscriptionId] ?: return@flatMap emptyList()
+                entries.totalsByCurrency().map { (currency, amount) ->
+                    SubscriptionLifetimeSpend(subscriptionId, subscription.name, subscription.icon, currency, amount)
+                }
             }
-            .sortedByDescending { it.totalPaid }
+            .sortedWith(compareBy<SubscriptionLifetimeSpend> { it.currency }.thenByDescending { it.totalPaid })
 
         // Derive the "headline" currency from the user's actual subscriptions rather than hardcoding £.
         return ReportUiState(
