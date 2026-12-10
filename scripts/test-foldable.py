@@ -9,8 +9,10 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 
-if len(sys.argv) != 2 or not re.fullmatch(r"emulator-\d+",sys.argv[1]):
-    raise SystemExit("Usage: scripts/test-foldable.py emulator-5554")
+if len(sys.argv) not in (2,3) or not re.fullmatch(r"emulator-\d+",sys.argv[1]):
+    raise SystemExit("Usage: scripts/test-foldable.py emulator-5554 [cover-viewport-WxH]")
+cover_size = sys.argv[2] if len(sys.argv)==3 else "884x2208"
+if not re.fullmatch(r"[1-9]\d{2,3}x[1-9]\d{2,3}",cover_size): raise SystemExit("Invalid viewport size")
 adb=["adb","-s",sys.argv[1]]
 def call(*args):
     return subprocess.check_output(adb+list(args),text=True,timeout=60).strip()
@@ -39,7 +41,15 @@ def posture(name):
         time.sleep(1)
     raise AssertionError("Expected "+name+": "+state)
 def assert_draft():
-    assert any(n.get("class")=="android.widget.EditText" and n.get("text")=="FoldableDraft" for n in nodes()),"Unsaved editor text missing"
+    for _ in range(5):
+        tree=nodes()
+        if any(n.get("class")=="android.widget.EditText" and n.get("text")=="FoldableDraft" for n in tree):return
+        scroll=next((n for n in tree if n.get("scrollable")=="true"),None)
+        if scroll is None:break
+        x,y,X,Y=map(int,re.findall(r"\d+",scroll.get("bounds")))
+        shell("input","swipe",str((x+X)//2),str(y+(Y-y)*3//4),str((x+X)//2),str(y+(Y-y)//5),"500")
+        time.sleep(1)
+    raise AssertionError("Unsaved editor text missing")
 def resize(size):
     shell("wm","size",size)
     time.sleep(3)
@@ -51,26 +61,29 @@ def close_and_launch():
 assert all(x in shell("cmd","device_state","print-states") for x in ["CLOSED","HALF_OPENED","OPENED"]),"Not a suitable foldable emulator"
 assert "Override size:" not in shell("wm","size"),"Reset test AVD display override before starting"
 try:
-    call("emu","unfold")
+    call("emu","sensor","set","hinge-angle0","180")
     posture("OPENED")
     close_and_launch()
     if any(n.get("text")=="Skip" for n in nodes()):tap(lookup("Skip"))
     tap(lookup("Add subscription",True))
     tap(next(n for n in nodes() if n.get("class")=="android.widget.EditText"))
     shell("input","text","FoldableDraft")
-    shell("input","keyevent","4")
+    time.sleep(2)
+    assert_draft()
+    if "mInputShown=true" in shell("dumpsys","input_method"):
+        shell("input","keyevent","4")
     time.sleep(1)
     assert_draft()
-    call("emu","fold")
+    call("emu","sensor","set","hinge-angle0","0")
     posture("CLOSED")
     assert_draft()
-    resize("884x2208")
+    resize(cover_size)
     assert_draft()
-    print("PASS: unsaved draft survives closed posture and narrow cover viewport",flush=True)
+    print("PASS: unsaved draft survives closed posture and reduced cover viewport",flush=True)
     call("emu","sensor","set","hinge-angle0","90")
     posture("HALF_OPENED")
     assert_draft()
-    call("emu","unfold")
+    call("emu","sensor","set","hinge-angle0","180")
     posture("OPENED")
     resize("reset")
     assert_draft()
@@ -79,7 +92,7 @@ try:
     close_and_launch()
     tap(lookup("Open settings",True))
     lookup("Settings")
-    resize("884x2208")
+    resize(cover_size)
     lookup("Settings")
     resize("reset")
     lookup("Settings")
@@ -87,12 +100,12 @@ try:
     close_and_launch()
     tap(lookup("Tap for reports"))
     lookup("Spending reports")
-    resize("884x2208")
+    resize(cover_size)
     lookup("Spending reports")
     resize("reset")
     lookup("Spending reports")
     print("PASS: Reports remains open across cover/inner viewport changes",flush=True)
 finally:
     shell("wm","size","reset")
-    call("emu","unfold")
+    call("emu","sensor","set","hinge-angle0","180")
     shell("am","force-stop","com.outflow.app")

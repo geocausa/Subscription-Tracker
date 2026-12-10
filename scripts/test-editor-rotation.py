@@ -26,12 +26,28 @@ def lookup(label, desc=False):
         time.sleep(1)
     raise AssertionError("Missing "+label)
 def has_draft():
-    return any(n.get("class")=="android.widget.EditText" and n.get("text")=="RotationDraft" for n in nodes())
+    for _ in range(4):
+        tree = nodes()
+        if any(n.get("class")=="android.widget.EditText" and n.get("text")=="RotationDraft" for n in tree):
+            return True
+        scroll = next((n for n in tree if n.get("scrollable")=="true"),None)
+        if scroll is None: return False
+        x,y,X,Y = map(int,re.findall(r"\d+",scroll.get("bounds")))
+        shell("input","swipe",str((x+X)//2),str(y+(Y-y)*3//4),str((x+X)//2),str(y+(Y-y)//5),"500")
+        time.sleep(1)
+    return False
+def rotate(value):
+    shell("wm","user-rotation","lock",str(value))
+    for _ in range(10):
+        if re.search(r"\bmRotation="+str(value)+r"\b",shell("dumpsys","window","displays")):
+            time.sleep(2)
+            return
+        time.sleep(1)
+    raise AssertionError("Android display rotation did not reach "+str(value))
 original_acc=shell("settings","get","system","accelerometer_rotation")
 original_rot=shell("settings","get","system","user_rotation")
 try:
-    shell("settings","put","system","accelerometer_rotation","0")
-    shell("settings","put","system","user_rotation","0")
+    rotate(0)
     shell("am","force-stop","com.outflow.app")
     shell("am","start","-W","-n","com.outflow.app/com.outflow.MainActivity")
     time.sleep(2)
@@ -39,18 +55,18 @@ try:
     tap(lookup("Add subscription",True))
     tap(next(n for n in nodes() if n.get("class")=="android.widget.EditText"))
     shell("input","text","RotationDraft")
-    shell("input","keyevent","4")
+    time.sleep(2)
+    assert has_draft(),"Draft not entered before rotation"
+    if "mInputShown=true" in shell("dumpsys","input_method"):
+        shell("input","keyevent","4")
     time.sleep(1)
     assert has_draft(),"Draft not entered before rotation"
-    shell("settings","put","system","user_rotation","1")
-    time.sleep(3)
+    rotate(1)
     # Rotate back as well; the form may scroll differently in landscape.
     assert has_draft(),"Draft missing after landscape rotation"
-    shell("settings","put","system","user_rotation","0")
-    time.sleep(3)
+    rotate(0)
     assert has_draft(),"Draft missing after portrait rotation"
     print("PASS: unsaved subscription form and name retained across two rotations")
 finally:
-    shell("settings","put","system","user_rotation",original_rot)
-    shell("settings","put","system","accelerometer_rotation",original_acc)
+    shell("wm","user-rotation","free" if original_acc=="1" else "lock", *([] if original_acc=="1" else [original_rot]))
     shell("am","force-stop","com.outflow.app")
