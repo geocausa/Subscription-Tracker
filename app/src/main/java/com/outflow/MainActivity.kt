@@ -60,7 +60,7 @@ class MainActivity : ComponentActivity() {
 
     private val requestPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { if (appReady) NotificationHelper.requestReconciliation(this) }
 
     override fun attachBaseContext(newBase: Context) {
         val preferences = PreferenceManager(newBase)
@@ -132,10 +132,15 @@ class MainActivity : ComponentActivity() {
         // Phase 6 — apply the user's preference rather than unconditionally scheduling.
         // If the user turned the weekly backup nudge off (default), this cancels any
         // previously scheduled work; if on, it safely updates the existing schedule.
-        NotificationHelper.applyBackupReminderPreference(this)
+        NotificationHelper.requestReconciliation(this)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !NotificationHelper.notificationsAllowed(this)) {
+            val prefs = getSharedPreferences("outflow_notification_permission", MODE_PRIVATE)
+            if (!prefs.getBoolean("requested", false)) {
+                prefs.edit().putBoolean("requested", true).apply()
+                requestPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
 
         val notifiedId = intent.getLongExtra(ReminderWorker.EXTRA_NOTIFIED_SUB_ID, -1L)
@@ -187,6 +192,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (appReady) NotificationHelper.requestReconciliation(this)
     }
 
     override fun onNewIntent(intent: Intent) {

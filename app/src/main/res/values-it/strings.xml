@@ -216,4 +216,6 @@
     <string name="csv_backup_saved_count">Backup CSV salvato: %1$d abbonamenti — %2$s</string>
     <string name="full_backup_saved_count">Backup completo salvato: %1$d abbonamenti, %2$d pagamenti — %3$s</string>
     <string name="older_recovery">Ripristina copia di recupero precedente</string>
+    <string name="notifications_blocked">Le notifiche sono disattivate in Android. I backup funzionano, ma i promemoria e le notifiche di backup non vengono mostrati.</string>
+    <string name="notification_system_settings">Impostazioni notifiche Android</string>
 </resources>

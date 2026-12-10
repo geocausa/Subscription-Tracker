@@ -216,4 +216,6 @@
     <string name="csv_backup_saved_count">Copia CSV guardada: %1$d suscripciones — %2$s</string>
     <string name="full_backup_saved_count">Copia completa guardada: %1$d suscripciones, %2$d pagos — %3$s</string>
     <string name="older_recovery">Restaurar copia de recuperación anterior</string>
+    <string name="notifications_blocked">Android ha desactivado las notificaciones. Las copias funcionan, pero no se mostrarán recordatorios ni avisos de copia.</string>
+    <string name="notification_system_settings">Ajustes de notificaciones de Android</string>
 </resources>

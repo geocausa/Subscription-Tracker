@@ -11,7 +11,9 @@ import com.outflow.MainActivity
 import com.outflow.R
 import com.outflow.data.OutflowDatabase
 import android.net.Uri
-import java.time.LocalDate
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
 
 class ReminderWorker(
     private val context: Context,
@@ -28,6 +30,7 @@ class ReminderWorker(
         const val KEY_SOUND = "sound"
         const val KEY_CURRENCY = "currency"
         const val KEY_IS_TRIAL = "is_trial"
+        const val KEY_PLAN = "plan"
         const val EXTRA_NOTIFIED_SUB_ID = "notified_sub_id"
     }
 
@@ -35,21 +38,24 @@ class ReminderWorker(
         val id = inputData.getLong(KEY_SUB_ID, 0L)
         val isTrial = inputData.getBoolean(KEY_IS_TRIAL, false)
         val current = try { OutflowDatabase.getInstance(context).subscriptionDao().getById(id) }
+            catch (e: CancellationException) { throw e }
             catch (_: Exception) { return Result.retry() } ?: return Result.success()
-        if (current.reminderMinutes == 0) return Result.success()
-        val renewalDate = if (isTrial) {
-            if (!current.isTrial) return Result.success()
-            current.trialEndsOn ?: return Result.success()
-        } else current.renewalDate
-        if (renewalDate != inputData.getString(KEY_RENEWAL_DATE)) return Result.success()
-        if (LocalDate.parse(renewalDate).isBefore(LocalDate.now())) return Result.success()
+        val plan = ReminderPlan.forSubscription(current, isTrial, ZoneId.systemDefault(), Instant.now())
+            ?: return Result.success()
+        if (plan.scheduleTag != inputData.getString(KEY_PLAN)) {
+            NotificationHelper.requestReconciliation(context)
+            return Result.success()
+        }
+        if (plan.trigger.isAfter(Instant.now())) return Result.retry()
+        if (!NotificationHelper.notificationsAllowed(context) || NotificationHelper.delivered(context, plan)) return Result.success()
+        val renewalDate = plan.date
         val name = current.name
         val price = current.price
         val period = current.period.name
         val vibrate = current.useVibration
         val sound = current.useSound
         val currency = current.currency
-        val tag = if (isTrial) "trial_$id" else "renewal_$id"
+        val tag = plan.notificationTag
         val notificationId = 0
         val periodLabel = if (period == "YEARLY") {
             context.getString(R.string.period_year_word)
@@ -79,6 +85,9 @@ class ReminderWorker(
             vibrateEnabled = vibrate
         )
 
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (manager.getNotificationChannel(channelId)?.importance == android.app.NotificationManager.IMPORTANCE_NONE)
+            return Result.success()
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(
@@ -98,11 +107,15 @@ class ReminderWorker(
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setVibrate(if (vibrate) longArrayOf(0, 500, 200, 500) else longArrayOf(0))
 
         try {
             NotificationManagerCompat.from(context).notify(tag, notificationId, builder.build())
+            // A crash between posting and committing may repeat the same notification tag;
+            // it cannot create multiple simultaneously visible notifications for this plan.
+            if (!NotificationHelper.recordDelivery(context, plan)) return Result.retry()
         } catch (_: SecurityException) {
             return Result.success()
         }

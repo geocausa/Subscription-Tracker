@@ -216,4 +216,6 @@
     <string name="csv_backup_saved_count">CSV backup saved: %1$d subscriptions — %2$s</string>
     <string name="full_backup_saved_count">Full backup saved: %1$d subscriptions, %2$d payments — %3$s</string>
     <string name="older_recovery">Restore previous recovery copy</string>
+    <string name="notifications_blocked">Notifications are disabled by Android. Backups still work, but reminders and backup notifications cannot appear.</string>
+    <string name="notification_system_settings">Android notification settings</string>
 </resources>

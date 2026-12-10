@@ -216,4 +216,6 @@
     <string name="csv_backup_saved_count">Sauvegarde CSV enregistrée : %1$d abonnements — %2$s</string>
     <string name="full_backup_saved_count">Sauvegarde complète enregistrée : %1$d abonnements, %2$d paiements — %3$s</string>
     <string name="older_recovery">Restaurer la copie de secours précédente</string>
+    <string name="notifications_blocked">Les notifications sont désactivées dans Android. Les sauvegardes fonctionnent, mais les rappels et les notifications de sauvegarde ne peuvent pas apparaître.</string>
+    <string name="notification_system_settings">Paramètres de notification Android</string>
 </resources>

@@ -19,7 +19,7 @@ class BackupReminderWorker(
 
     override suspend fun doWork(): Result {
         val settings = PreferenceManager(context).getSettings()
-        if (!settings.backupRemindersEnabled) return Result.success()
+        if (!settings.backupRemindersEnabled || !NotificationHelper.notificationsAllowed(context)) return Result.success()
         val last = settings.lastBackupAt?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }
         if (last != null && last.isAfter(LocalDateTime.now().minusDays(7))) return Result.success()
         val intent = Intent(context, MainActivity::class.java).apply {

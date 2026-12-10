@@ -10,12 +10,15 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.File
 
+internal enum class RestorePhase { PREFERENCES_COMMITTED, DATABASE_COMMITTED }
+
 internal class FullBackupStore(
     private val context: Context,
     private val database: OutflowDatabase,
     private val preferences: PreferenceManager,
     recoveryFile: File = File(context.filesDir, "pre_restore_full.json"),
-    journalFile: File = File(context.filesDir, "pending_full_restore.json")
+    journalFile: File = File(context.filesDir, "pending_full_restore.json"),
+    private val phaseObserver: (RestorePhase) -> Unit = {}
 ) {
     companion object { private val restoreMutex = Mutex() }
 
@@ -73,6 +76,7 @@ internal class FullBackupStore(
             a.subscriptions.sortedBy { it.id } == b.subscriptions.sortedBy { it.id } &&
                 a.history.sortedBy { it.id } == b.history.sortedBy { it.id }
         val settings = when {
+            // Identical rows make either generation safe; complete the intended settings restore.
             sameRows(current, incoming) -> incoming.settings
             sameRows(current, previous) -> previous.settings
             else -> error("Interrupted restore does not match either database generation")
@@ -98,6 +102,7 @@ internal class FullBackupStore(
                     incoming.subscriptions.forEach { database.subscriptionDao().insert(it) }
                     incoming.history.forEach { database.renewalHistoryDao().insert(it) }
                     check(preferences.replaceSettings(incoming.settings)) { "Settings write failed" }
+                    phaseObserver(RestorePhase.PREFERENCES_COMMITTED)
                 }
             } catch (e: Throwable) {
                 if (!preferences.replaceSettings(previous.settings)) {
@@ -107,6 +112,7 @@ internal class FullBackupStore(
                 }
                 throw e
             }
+            phaseObserver(RestorePhase.DATABASE_COMMITTED)
             // A crash before this point leaves enough information to reconcile on launch.
             journal.delete()
             previous

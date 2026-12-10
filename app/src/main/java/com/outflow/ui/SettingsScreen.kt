@@ -5,6 +5,9 @@ import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
+import com.outflow.notifications.NotificationHelper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -91,6 +94,14 @@ fun SettingsSheet(
     var pendingRestoreUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var pendingRestoreKind by rememberSaveable { mutableStateOf(0) }
     val ringtonePickerTitle = stringResource(R.string.settings_pick_ringtone)
+    val context = LocalContext.current
+    var notificationsAllowed by remember { mutableStateOf(NotificationHelper.notificationsAllowed(context)) }
+    val notificationSettingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        notificationsAllowed = NotificationHelper.notificationsAllowed(context)
+        NotificationHelper.requestReconciliation(context)
+    }
 
     val ringtoneLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -363,6 +374,17 @@ fun SettingsSheet(
             }
 
             SheetSectionLabel(stringResource(R.string.settings_notifications))
+            if (!notificationsAllowed) {
+                Text(stringResource(R.string.notifications_blocked), color = colorScheme.error, fontSize = 13.sp)
+            }
+            DarkTappableField(
+                value = stringResource(R.string.notification_system_settings),
+                trailingIcon = {},
+                onClick = {
+                    notificationSettingsLauncher.launch(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                }
+            )
             DarkTappableField(
                 value = if (settings.ringtoneUri == null) {
                     stringResource(R.string.settings_ringtone_default)

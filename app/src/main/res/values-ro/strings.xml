@@ -216,4 +216,6 @@
     <string name="csv_backup_saved_count">Copia CSV a fost salvată: %1$d abonamente — %2$s</string>
     <string name="full_backup_saved_count">Copia completă a fost salvată: %1$d abonamente, %2$d plăți — %3$s</string>
     <string name="older_recovery">Restaurează copia de recuperare anterioară</string>
+    <string name="notifications_blocked">Notificările sunt dezactivate în Android. Copiile funcționează, dar mementourile și notificările de backup nu vor apărea.</string>
+    <string name="notification_system_settings">Setări notificări Android</string>
 </resources>

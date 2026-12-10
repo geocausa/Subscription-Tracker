@@ -368,6 +368,7 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
         reconcile { NotificationHelper.createChannel(context) }
         reconcile { NotificationHelper.applyBackupReminderPreference(context) }
         backup.subscriptions.forEach { reconcile { NotificationHelper.scheduleReminder(context, it) } }
+        reconcile { NotificationHelper.requestReconciliation(context) }
         publishImportMessage(context.getString(
             if (remindersOk) R.string.full_backup_restored else R.string.full_backup_restored_reminder_warning,
             backup.subscriptions.size, backup.history.size
@@ -468,6 +469,7 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
             notifiedIds.value = emptySet()
             importMessage.value = null
             crashLogPresent.value = false
+            NotificationHelper.requestReconciliation(context)
     }
 
     private suspend fun importCsvInternal(context: Context, uri: Uri) {
@@ -526,6 +528,7 @@ class SubscriptionViewModel(app: Application) : AndroidViewModel(app) {
             reconcile { NotificationHelper.scheduleReminder(context, subscription) }
         }
 
+        reconcile { NotificationHelper.requestReconciliation(context) }
         val message = if (!remindersOk) {
             context.getString(R.string.full_backup_restored_reminder_warning, insertedSubscriptions.size, 0)
         } else if (importResult.skippedRows > 0) {

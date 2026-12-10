@@ -203,7 +203,7 @@ fun HomeScreen(
 
     uiState.importMessage?.let { message ->
         LaunchedEffect(message) {
-            kotlinx.coroutines.delay(3_000)
+            kotlinx.coroutines.delay(7_000)
             onClearImportMessage()
         }
     }

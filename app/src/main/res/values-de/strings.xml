@@ -216,4 +216,6 @@
     <string name="csv_backup_saved_count">CSV-Sicherung gespeichert: %1$d Abos — %2$s</string>
     <string name="full_backup_saved_count">Vollständige Sicherung gespeichert: %1$d Abos, %2$d Zahlungen — %3$s</string>
     <string name="older_recovery">Vorherige Wiederherstellungskopie laden</string>
+    <string name="notifications_blocked">Android hat Benachrichtigungen deaktiviert. Sicherungen funktionieren weiterhin, aber Erinnerungen und Sicherungsmeldungen werden nicht angezeigt.</string>
+    <string name="notification_system_settings">Android-Benachrichtigungseinstellungen</string>
 </resources>
