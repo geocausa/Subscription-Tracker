@@ -87,9 +87,9 @@ fun SettingsSheet(
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val themeSpec = outflowThemeSpec()
-    var showTimePicker by remember { mutableStateOf(false) }
-    var showResetWarning by remember { mutableStateOf(false) }
-    var showResetConfirm by remember { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
+    var showResetWarning by rememberSaveable { mutableStateOf(false) }
+    var showResetConfirm by rememberSaveable { mutableStateOf(false) }
     var resetConfirmationText by rememberSaveable { mutableStateOf("") }
     var pendingRestoreUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var pendingRestoreKind by rememberSaveable { mutableStateOf(0) }

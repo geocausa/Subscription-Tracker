@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,7 +44,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -75,14 +77,15 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
     val hasOlderRecovery by viewModel.hasOlderRecovery.collectAsState()
     val backupFileName = stringResource(R.string.file_name_backup)
 
-    var detailTarget by remember { mutableStateOf<Subscription?>(null) }
+    var detailTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val detailTarget = (uiState.subscriptions + uiState.pendingRenewals).firstOrNull { it.id == detailTargetId }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showReports by rememberSaveable { mutableStateOf(false) }
 
     HomeScreen(
         uiState = uiState,
         onAdd = { viewModel.openEditor(null) },
-        onOpenDetails = { detailTarget = it },
+        onOpenDetails = { detailTargetId = it.id },
         onRenew = viewModel::renewSubscription,
         onDelete = viewModel::deleteSubscription,
         onDismissPending = { subscription -> viewModel.dismissPending(subscription.id) },
@@ -159,10 +162,10 @@ fun OutflowApp(viewModel: SubscriptionViewModel) {
             subscription = subscription,
             history = uiState.renewalHistory.filter { it.subscriptionId == subscription.id },
             onEdit = {
-                detailTarget = null
+                detailTargetId = null
                 viewModel.openEditor(subscription)
             },
-            onDismiss = { detailTarget = null }
+            onDismiss = { detailTargetId = null }
         )
     }
 
@@ -191,7 +194,8 @@ fun HomeScreen(
     val colorScheme = MaterialTheme.colorScheme
     val themeSpec = outflowThemeSpec()
     val totalCount = uiState.subscriptions.size + uiState.pendingRenewals.size
-    var deleteTarget by remember { mutableStateOf<Subscription?>(null) }
+    var deleteTargetId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val deleteTarget = (uiState.subscriptions + uiState.pendingRenewals).firstOrNull { it.id == deleteTargetId }
     var searchExpanded by rememberSaveable { mutableStateOf(false) }
     val isSearching = searchExpanded || uiState.searchQuery.isNotBlank()
 
@@ -204,7 +208,7 @@ fun HomeScreen(
 
     deleteTarget?.let { subscription ->
         AlertDialog(
-            onDismissRequest = { deleteTarget = null },
+            onDismissRequest = { deleteTargetId = null },
             containerColor = colorScheme.surface,
             titleContentColor = colorScheme.onSurface,
             textContentColor = colorScheme.onSurfaceVariant,
@@ -215,13 +219,13 @@ fun HomeScreen(
             confirmButton = {
                 TextButton(onClick = {
                     onDelete(subscription)
-                    deleteTarget = null
+                    deleteTargetId = null
                 }) {
                     Text(stringResource(R.string.action_remove), color = ErrorText)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) {
+                TextButton(onClick = { deleteTargetId = null }) {
                     Text(stringResource(R.string.action_keep), color = colorScheme.onSurfaceVariant)
                 }
             }
@@ -353,7 +357,7 @@ fun HomeScreen(
                             PendingRenewalCard(
                                 sub = subscription,
                                 onRenew = { onRenew(subscription) },
-                                onCancel = { deleteTarget = subscription },
+                                onCancel = { deleteTargetId = subscription.id },
                                 onSnooze = { onDismissPending(subscription) }
                             )
                             Spacer(Modifier.height(8.dp))
@@ -447,6 +451,7 @@ fun SectionHeader(text: String, color: Color) {
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PendingRenewalCard(
     sub: Subscription,
@@ -492,14 +497,14 @@ fun PendingRenewalCard(
                 Text(currencyAmount(sub.currency, sub.price), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = ErrorText)
             }
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(colorScheme.primary)
                         .clickable(onClick = onRenew)
-                        .padding(vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -511,6 +516,7 @@ fun PendingRenewalCard(
                 }
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(colorScheme.surfaceVariant)
                         .clickable(onClick = onSnooze)
@@ -521,6 +527,7 @@ fun PendingRenewalCard(
                 }
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(colorScheme.surfaceVariant)
                         .clickable(onClick = onCancel)

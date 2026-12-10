@@ -4,6 +4,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -47,6 +53,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +61,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -104,7 +113,7 @@ internal class SubscriptionDraft(val existing: Subscription?, settings: AppSetti
     val userPickedDate = mutableStateOf(existing != null)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun AddEditSheet(
     draft: SubscriptionDraft,
@@ -134,9 +143,9 @@ internal fun AddEditSheet(
     var trialEndsOn by draft.trialEndsOn
     var category by draft.category
     var userPickedDate by draft.userPickedDate
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTrialDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
+    var showDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showTrialDatePicker by rememberSaveable { mutableStateOf(false) }
+    var showTimePicker by rememberSaveable { mutableStateOf(false) }
 
 
     if (showDatePicker) {
@@ -353,9 +362,10 @@ internal fun AddEditSheet(
             }
 
             SheetSectionLabel(stringResource(R.string.sheet_price_billing))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
                 var currencyExpanded by remember { mutableStateOf(false) }
-                Box(modifier = Modifier.width(84.dp)) {
+                var periodExpanded by remember { mutableStateOf(false) }
+                val currencyField: @Composable () -> Unit = {
                     DarkDropdownField(
                         value = currency,
                         expanded = currencyExpanded,
@@ -372,8 +382,7 @@ internal fun AddEditSheet(
                         }
                     }
                 }
-
-                Box(modifier = Modifier.weight(1f)) {
+                val amountField: @Composable () -> Unit = {
                     DarkTextField(
                         value = priceText,
                         onValueChange = { priceText = it },
@@ -381,9 +390,7 @@ internal fun AddEditSheet(
                         keyboardType = KeyboardType.Decimal
                     )
                 }
-
-                var periodExpanded by remember { mutableStateOf(false) }
-                Box(modifier = Modifier.weight(1f)) {
+                val periodField: @Composable () -> Unit = {
                     DarkDropdownField(
                         value = if (period == BillingPeriod.MONTHLY) stringResource(R.string.period_monthly) else stringResource(R.string.period_yearly),
                         expanded = periodExpanded,
@@ -407,6 +414,19 @@ internal fun AddEditSheet(
                         )
                     }
                 }
+                if (maxWidth < 340.dp || LocalDensity.current.fontScale >= 1.5f) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        currencyField()
+                        amountField()
+                        periodField()
+                    }
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.width(84.dp)) { currencyField() }
+                        Box(Modifier.weight(1f)) { amountField() }
+                        Box(Modifier.weight(1f)) { periodField() }
+                    }
+                }
             }
 
             SheetSectionLabel(stringResource(R.string.sheet_renewal_date))
@@ -424,7 +444,7 @@ internal fun AddEditSheet(
             )
 
             SheetSectionLabel(stringResource(R.string.sheet_reminder))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 ReminderOptions.forEach { (minutes, labelRes) ->
                     DarkChip(
                         label = stringResource(labelRes),
@@ -447,7 +467,7 @@ internal fun AddEditSheet(
                     },
                     onClick = { showTimePicker = true }
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     DarkToggleRow(
                         label = stringResource(R.string.toggle_vibration),
                         checked = useVibration,
@@ -497,7 +517,7 @@ internal fun AddEditSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(54.dp)
+                    .heightIn(min = 54.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(if (nameValid && priceValid) themeSpec.heroBrush else Brush.verticalGradient(listOf(colorScheme.surfaceVariant, colorScheme.surfaceVariant)))
                     .border(1.dp, themeSpec.panelBorder, RoundedCornerShape(16.dp))
@@ -631,7 +651,7 @@ fun DarkTextField(
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
-        placeholder = { Text(label, color = colorScheme.onSurfaceVariant.copy(alpha = 0.6f)) },
+        label = { Text(label, color = colorScheme.onSurfaceVariant) },
         modifier = Modifier.fillMaxWidth(),
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 3,
@@ -692,7 +712,8 @@ fun DarkChip(
             .clip(RoundedCornerShape(20.dp))
             .background(if (selected) themeSpec.heroBrush else Brush.verticalGradient(listOf(themeSpec.chipFill, themeSpec.chipFill)))
             .border(1.dp, themeSpec.panelBorder, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -718,7 +739,7 @@ fun DarkToggleRow(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.clickable { onCheckedChange(!checked) }
+        modifier = Modifier.heightIn(min = 48.dp).toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange)
     ) {
         Box(
             modifier = Modifier
